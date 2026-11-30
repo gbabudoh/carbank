@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountTier {
+  BASIC
+  PRO
+}
+
+enum CarCondition {
+  FOREIGN_USED
+  NIGERIAN_USED
+  BRAND_NEW
+}
+
+model User {
+  id               String        @id @default(uuid())
+  fullName         String
+  phone            String        @unique
+  email            String        @unique
+  passwordHash     String
+  state            String
+  lga              String?
+  tier             AccountTier   @default(BASIC)
+  proExpiresAt     DateTime?
+  responseRate     Float         @default(1.0)
+  listings         CarListing[]
+  sentMessages     MessageDrop[] @relation("SentMessages")
+  receivedMessages MessageDrop[] @relation("ReceivedMessages")
+  createdAt        DateTime      @default(now())
+}
+
+model CarListing {
+  id               String       @id @default(uuid())
+  sellerId         String
+  seller           User         @relation(fields: [sellerId], references: [id])
+  vinHash          String       @unique
+  vinRaw           String
+  make             String
+  model            String
+  year             Int
+  mileageKm        Int
+  previousOwners   Int
+  condition        CarCondition
+  priceNaira       BigInt
+  state            String
+  lga              String?
+  area             String?
+  exteriorVideoUrl String
+  interiorVideoUrl String
+  isActive         Boolean      @default(false)
+  expiresAt        DateTime
+  customDutyPaid   Boolean      @default(false)
+  messages         MessageDrop[]
+  calls            VideoCall[]
+  createdAt        DateTime     @default(now())
+
+  @@index([state])
+  @@index([state, lga])
+  @@index([condition])
+  @@index([make])
+  @@index([isActive])
+  @@index([createdAt])
+}
+
+model MessageDrop {
+  id         String     @id @default(uuid())
+  listingId  String
+  listing    CarListing @relation(fields: [listingId], references: [id])
+  senderId   String
+  sender     User       @relation("SentMessages", fields: [senderId], references: [id])
+  receiverId String
+  receiver   User       @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  content    String
+  isRead     Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+
+  @@index([receiverId, isRead])
+  @@index([listingId])
+}
+
+model VideoCall {
+  id          String     @id @default(uuid())
+  listingId   String
+  listing     CarListing @relation(fields: [listingId], references: [id])
+  callerId    String
+  sellerId    String
+  roomName    String     @unique
+  startedAt   DateTime   @default(now())
+  endedAt     DateTime?
+  completed   Boolean    @default(false)
+}
+
+model Payment {
+  id              String   @id @default(uuid())
+  userId          String
+  paystackRef     String   @unique
+  amount          Int
+  plan            AccountTier
+  listingId       String?
+  status          String   @default("pending")
+  createdAt       DateTime @default(now())
+}

@@ -1,0 +1,62 @@
+export type AccountTier = 'BASIC' | 'PRO';
+export type CarCondition = 'FOREIGN_USED' | 'NIGERIAN_USED' | 'BRAND_NEW';
+
+export interface User {
+  id: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  state: string;
+  lga?: string;
+  tier: AccountTier;
+  proExpiresAt?: string;
+  responseRate?: number;
+}
+
+export interface CarListing {
+  id: string;
+  sellerId: string;
+  seller: {
+    id: string;
+    fullName: string;
+    tier: AccountTier;
+    responseRate: number;
+    state: string;
+  };
+  vinHash: string;
+  make: string;
+  model: string;
+  year: number;
+  mileageKm: number;
+  previousOwners: number;
+  condition: CarCondition;
+  priceNaira: string;
+  state: string;
+  lga?: string;
+  area?: string;
+  exteriorVideoUrl: string;
+  interiorVideoUrl: string;
+  customDutyPaid: boolean;
+  isActive: boolean;
+  expiresAt: string;
+  createdAt: string;
+  score?: number;
+}
+
+export interface MessageDrop {
+  id: string;
+  listingId: string;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  isRead: boolean;
+  createdAt: string;
+  sender?: { id: string; fullName: string };
+  listing?: { id: string; make: string; model: string; year: number };
+}
+
+export const CONDITION_LABELS: Record<CarCondition, string> = {
+  FOREIGN_USED: 'Tokunbo',
+  NIGERIAN_USED: 'Nigerian Used',
+  BRAND_NEW: 'Brand New',
+};

@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "CarBank",
+    "slug": "carbank",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "carbank",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#0B0F17"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.carbank.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "CarBank needs camera access to record car videos",
+        "NSMicrophoneUsageDescription": "CarBank needs microphone for video calls and car audio"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0F17"
+      },
+      "package": "com.carbank.app",
+      "permissions": ["CAMERA", "RECORD_AUDIO"]
+    },
+    "plugins": ["expo-router", "expo-camera", "expo-av", "expo-secure-store", "expo-image-picker"]
+  }
+}
