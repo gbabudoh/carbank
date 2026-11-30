@@ -139,7 +139,23 @@ export default function SellScreen() {
         params: { url: payment.checkoutUrl, reference: payment.reference },
       });
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.error || 'Failed to create listing');
+      const data = err?.response?.data;
+
+      if (data?.code === 'LISTING_LIMIT_REACHED') {
+        Alert.alert(
+          'Listing limit reached',
+          data.error,
+          data.tier === 'SHOWROOM'
+            ? [{ text: 'OK' }]
+            : [
+                { text: 'Not now', style: 'cancel' },
+                { text: 'Upgrade', onPress: () => router.push('/(tabs)/profile') },
+              ]
+        );
+        return;
+      }
+
+      Alert.alert('Error', data?.error || 'Failed to create listing');
     } finally {
       setLoading(false);
     }

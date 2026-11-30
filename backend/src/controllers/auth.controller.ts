@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../config/db';
+import { effectiveTier, limitsFor } from '../config/tiers';
 
 const router = Router();
 
@@ -118,7 +119,31 @@ router.get('/me', async (req: Request, res: Response) => {
       res.status(404).json({ error: 'User not found' });
       return;
     }
-    res.json({ user });
+
+    const tier = effectiveTier(user);
+
+    // Self-heal: if the subscription has lapsed, write the downgrade
+    // once rather than relying on a scheduled job.
+    if (user.tier === 'PRO' && tier === 'BASIC') {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { tier: 'BASIC' },
+      });
+    }
+
+    const limits = limitsFor(tier);
+    const activeListings = await prisma.carListing.count({
+      where: { sellerId: user.id, isActive: true, expiresAt: { gt: new Date() } },
+    });
+
+    res.json({
+      user: {
+        ...user,
+        tier,
+        activeListings,
+        maxActiveListings: limits.maxActiveListings,
+      },
+    });
   } catch {
     res.status(401).json({ error: 'Invalid token' });
   }

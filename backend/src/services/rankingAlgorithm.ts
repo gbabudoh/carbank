@@ -1,6 +1,8 @@
+import { Tier, TIERS } from '../config/tiers';
+
 export interface CarListingMetrics {
   id: string;
-  sellerTier: 'BASIC' | 'PRO';
+  sellerTier: Tier;
   createdAt: Date;
   isVinVerified: boolean;
   hasClearAudioInVideos: boolean;
@@ -36,7 +38,9 @@ export function calculateListingScore(
   const engagementScore =
     listing.videoCallCompletionCount * 10 + listing.messageDropCount * 3;
 
-  const tierBoost = listing.sellerTier === 'PRO' ? 20 : 0;
+  // Graduated rather than binary, so each paid tier buys more visibility
+  // than the one below it.
+  const tierBoost = TIERS[listing.sellerTier].rankBoost;
 
   // Proximity matters more than the original state-only multiplier
   // implied: a car in the buyer's own LGA is realistically inspectable

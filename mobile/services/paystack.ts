@@ -1,5 +1,6 @@
 import { initPaystack, initFlutterwave, verifyPayment } from './api';
 import { PAYSTACK_PUBLIC_KEY, FLW_PUBLIC_KEY } from '../constants/config';
+import { AccountTier } from '../types/car';
 
 export type PaymentProvider = 'paystack' | 'flutterwave';
 
@@ -11,7 +12,7 @@ export interface PaymentConfig {
   email: string;
 }
 
-export async function startPaystackPayment(plan: 'BASIC' | 'PRO', listingId?: string): Promise<PaymentConfig> {
+export async function startPaystackPayment(plan: AccountTier, listingId?: string): Promise<PaymentConfig> {
   const data = await initPaystack(plan, listingId);
   const params = new URLSearchParams({
     key: PAYSTACK_PUBLIC_KEY,
@@ -30,7 +31,7 @@ export async function startPaystackPayment(plan: 'BASIC' | 'PRO', listingId?: st
   };
 }
 
-export async function startFlutterwavePayment(plan: 'BASIC' | 'PRO', listingId?: string): Promise<PaymentConfig> {
+export async function startFlutterwavePayment(plan: AccountTier, listingId?: string): Promise<PaymentConfig> {
   const data = await initFlutterwave(plan, listingId);
   const params = new URLSearchParams({
     public_key: FLW_PUBLIC_KEY,

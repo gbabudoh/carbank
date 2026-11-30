@@ -37,7 +37,7 @@ async function upsertUser(opts: {
   phone: string;
   state: string;
   lga: string;
-  tier: 'BASIC' | 'PRO';
+  tier: 'BASIC' | 'STARTER' | 'DEALER' | 'SHOWROOM';
   responseRate: number;
 }) {
   const passwordHash = await bcrypt.hash(PASSWORD, 12);
@@ -49,7 +49,7 @@ async function upsertUser(opts: {
       lga: opts.lga,
       tier: opts.tier,
       responseRate: opts.responseRate,
-      proExpiresAt: opts.tier === 'PRO' ? new Date(Date.now() + 30 * DAY) : null,
+      proExpiresAt: opts.tier === 'BASIC' ? null : new Date(Date.now() + 30 * DAY),
     },
     create: {
       email: opts.email,
@@ -60,7 +60,7 @@ async function upsertUser(opts: {
       tier: opts.tier,
       responseRate: opts.responseRate,
       passwordHash,
-      proExpiresAt: opts.tier === 'PRO' ? new Date(Date.now() + 30 * DAY) : null,
+      proExpiresAt: opts.tier === 'BASIC' ? null : new Date(Date.now() + 30 * DAY),
     },
   });
 }
@@ -84,7 +84,7 @@ async function main() {
     phone: '08100000002',
     state: 'Lagos',
     lga: 'Eti-Osa',
-    tier: 'PRO',
+    tier: 'DEALER',
     responseRate: 0.98,
   });
 
@@ -154,7 +154,7 @@ async function main() {
   for (let i = 0; i < listings.length; i++) {
     const l = listings[i];
     const vinHash = hashVin(l.vin);
-    const daysActive = l.seller.tier === 'PRO' ? 30 : 14;
+    const daysActive = l.seller.tier === 'BASIC' ? 14 : 30;
 
     const row = await prisma.carListing.upsert({
       where: { vinHash },
@@ -234,9 +234,9 @@ async function main() {
   const activeCount = await prisma.carListing.count({ where: { isActive: true } });
 
   console.log('Accounts (password for all: ' + PASSWORD + ')');
-  console.log('  demo@carbank.ng    Demo Buyer       BASIC  Lagos');
-  console.log('  dealer@carbank.ng  Lekki Auto Hub   PRO    Lagos');
-  console.log('  seller@carbank.ng  Chidi Okeke      BASIC  FCT\n');
+  console.log('  demo@carbank.ng    Demo Buyer       BASIC   Lagos / Eti-Osa');
+  console.log('  dealer@carbank.ng  Lekki Auto Hub   DEALER  Lagos / Eti-Osa');
+  console.log('  seller@carbank.ng  Chidi Okeke      BASIC   FCT / Municipal\n');
   console.log('Listings seeded:');
   created.forEach((c) => console.log('  ' + c.label));
   console.log(`\nActive listings in DB: ${activeCount}`);

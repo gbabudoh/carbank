@@ -2,15 +2,36 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { prisma } from '../config/db';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { TIERS, isTier, naira, Tier } from '../config/tiers';
+
+/** Rejects unknown plan names so a client cannot invent a cheap tier. */
+function resolvePlan(plan: unknown): Tier {
+  return isTier(plan) ? plan : 'BASIC';
+}
 
 const router = Router();
+
+// ============== PLANS ==============
+
+// Served from the backend so pricing lives in one place rather than
+// being duplicated into the client bundle.
+router.get('/plans', (_req, res) => {
+  res.json({
+    plans: (Object.keys(TIERS) as Tier[]).map((tier) => ({
+      tier,
+      ...TIERS[tier],
+      priceNaira: naira(TIERS[tier].priceKobo),
+    })),
+  });
+});
 
 // ============== PAYSTACK ==============
 
 router.post('/paystack/initialize', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { plan, listingId } = req.body;
-    const amount = plan === 'PRO' ? 200000 : 50000; // kobo
+    const { listingId } = req.body;
+    const plan = resolvePlan(req.body.plan);
+    const amount = TIERS[plan].priceKobo;
 
     const reference = `carbank-ps-${crypto.randomUUID()}`;
     const user = await prisma.user.findUnique({ where: { id: req.userId! } });
@@ -20,7 +41,7 @@ router.post('/paystack/initialize', authenticate, async (req: AuthRequest, res: 
         userId: req.userId!,
         paystackRef: reference,
         amount,
-        plan: plan === 'PRO' ? 'PRO' : 'BASIC',
+        plan,
         listingId,
       },
     });
@@ -28,6 +49,7 @@ router.post('/paystack/initialize', authenticate, async (req: AuthRequest, res: 
     res.json({
       provider: 'paystack',
       reference,
+      plan,
       amount,
       email: user?.email,
       publicKey: process.env.PAYSTACK_SECRET_KEY!.replace('sk_', 'pk_'),
@@ -64,8 +86,10 @@ router.post('/paystack-webhook', async (req: Request, res: Response) => {
 
 router.post('/flutterwave/initialize', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { plan, listingId } = req.body;
-    const amount = plan === 'PRO' ? 2000 : 500; // naira
+    const { listingId } = req.body;
+    const plan = resolvePlan(req.body.plan);
+    // Flutterwave bills in naira, not kobo
+    const amount = naira(TIERS[plan].priceKobo);
 
     const txRef = `carbank-flw-${crypto.randomUUID()}`;
     const user = await prisma.user.findUnique({ where: { id: req.userId! } });
@@ -74,8 +98,8 @@ router.post('/flutterwave/initialize', authenticate, async (req: AuthRequest, re
       data: {
         userId: req.userId!,
         paystackRef: txRef,
-        amount: amount * 100,
-        plan: plan === 'PRO' ? 'PRO' : 'BASIC',
+        amount: TIERS[plan].priceKobo,
+        plan,
         listingId,
       },
     });
@@ -83,6 +107,7 @@ router.post('/flutterwave/initialize', authenticate, async (req: AuthRequest, re
     res.json({
       provider: 'flutterwave',
       txRef,
+      plan,
       amount,
       currency: 'NGN',
       email: user?.email,
@@ -188,12 +213,25 @@ async function handlePaymentSuccess(reference: string) {
     });
   }
 
-  if (payment.plan === 'PRO') {
+  // Any monthly plan grants its tier; BASIC is per-listing and grants none.
+  if (payment.plan !== 'BASIC' && isTier(payment.plan)) {
+    const user = await prisma.user.findUnique({
+      where: { id: payment.userId },
+      select: { proExpiresAt: true },
+    });
+
+    // Extend from the existing expiry when it is still in the future, so
+    // renewing early adds a month rather than discarding the remainder.
+    const base =
+      user?.proExpiresAt && user.proExpiresAt.getTime() > Date.now()
+        ? user.proExpiresAt.getTime()
+        : Date.now();
+
     await prisma.user.update({
       where: { id: payment.userId },
       data: {
-        tier: 'PRO',
-        proExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        tier: payment.plan,
+        proExpiresAt: new Date(base + 30 * 24 * 60 * 60 * 1000),
       },
     });
   }

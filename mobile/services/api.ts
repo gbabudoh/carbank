@@ -107,6 +107,11 @@ export async function markMessageRead(id: string) {
 
 // ============== BILLING ==============
 
+export async function getPlans() {
+  const res = await api.get('/billing/plans');
+  return res.data.plans;
+}
+
 export async function initPaystack(plan: string, listingId?: string) {
   const res = await api.post('/billing/paystack/initialize', { plan, listingId });
   return res.data;

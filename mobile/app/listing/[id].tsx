@@ -212,9 +212,9 @@ export default function ListingDetail() {
           <View style={styles.sellerInfo}>
             <View style={styles.sellerNameRow}>
               <Text style={styles.sellerName}>{listing.seller.fullName}</Text>
-              {listing.seller.tier === 'PRO' && (
+              {listing.seller.tier !== 'BASIC' && (
                 <View style={styles.proBadge}>
-                  <Text style={styles.proBadgeText}>PRO</Text>
+                  <Text style={styles.proBadgeText}>{listing.seller.tier}</Text>
                 </View>
               )}
             </View>

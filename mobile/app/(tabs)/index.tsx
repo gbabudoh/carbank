@@ -115,9 +115,9 @@ function FeedCard({ item, isActive }: { item: CarListing; isActive: boolean }) {
           </Text>
         </View>
 
-        {item.seller.tier === 'PRO' && (
+        {item.seller.tier !== 'BASIC' && (
           <View style={styles.proBadge}>
-            <Text style={styles.proBadgeText}>PRO</Text>
+            <Text style={styles.proBadgeText}>{item.seller.tier}</Text>
           </View>
         )}
       </View>

@@ -1,4 +1,15 @@
-export type AccountTier = 'BASIC' | 'PRO';
+export type AccountTier = 'BASIC' | 'STARTER' | 'DEALER' | 'SHOWROOM';
+
+export interface Plan {
+  tier: AccountTier;
+  label: string;
+  priceKobo: number;
+  priceNaira: number;
+  billing: 'per_listing' | 'monthly';
+  maxActiveListings: number | null;
+  listingDays: number;
+  rankBoost: number;
+}
 export type CarCondition = 'FOREIGN_USED' | 'NIGERIAN_USED' | 'BRAND_NEW';
 
 export interface User {
@@ -11,6 +22,8 @@ export interface User {
   tier: AccountTier;
   proExpiresAt?: string;
   responseRate?: number;
+  activeListings?: number;
+  maxActiveListings?: number;
 }
 
 export interface CarListing {

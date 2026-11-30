@@ -5,6 +5,7 @@ import { authenticate, AuthRequest } from '../middleware/auth';
 import { validateVin, hashVin, decodeVin } from '../services/vinDecoder';
 import { calculateListingScore, CarListingMetrics } from '../services/rankingAlgorithm';
 import { generateUploadKey, getPublicUrl, getPresignedUploadUrl } from '../services/mediaProcessor';
+import { effectiveTier, limitsFor, atListingLimit } from '../config/tiers';
 
 const router = Router();
 
@@ -45,16 +46,24 @@ router.get('/feed', authenticate, async (req: AuthRequest, res: Response) => {
     const listings = await prisma.carListing.findMany({
       where: { isActive: true, expiresAt: { gt: new Date() } },
       include: {
-        seller: { select: { id: true, fullName: true, tier: true, responseRate: true, state: true } },
+        seller: {
+          select: {
+            id: true, fullName: true, tier: true, proExpiresAt: true,
+            responseRate: true, state: true,
+          },
+        },
         _count: { select: { messages: true, calls: true } },
       },
       take: 100,
     });
 
     const scored = listings.map((l) => {
+      // Resolved per-request rather than trusting the stored enum, so a
+      // lapsed subscription stops earning the ranking boost immediately.
+      const sellerTier = effectiveTier(l.seller);
       const metrics: CarListingMetrics = {
         id: l.id,
-        sellerTier: l.seller.tier as 'BASIC' | 'PRO',
+        sellerTier,
         createdAt: l.createdAt,
         isVinVerified: true,
         hasClearAudioInVideos: true,
@@ -64,7 +73,12 @@ router.get('/feed', authenticate, async (req: AuthRequest, res: Response) => {
         state: l.state,
         lga: l.lga,
       };
-      return { ...l, score: calculateListingScore(metrics, buyer), priceNaira: l.priceNaira.toString() };
+      return {
+        ...l,
+        seller: { ...l.seller, tier: sellerTier },
+        score: calculateListingScore(metrics, buyer),
+        priceNaira: l.priceNaira.toString(),
+      };
     });
 
     scored.sort((a, b) => b.score - a.score);
@@ -149,7 +163,35 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     const decoded = decodeVin(body.vin);
 
     const user = await prisma.user.findUnique({ where: { id: req.userId! } });
-    const daysActive = user?.tier === 'PRO' ? 30 : 14;
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const tier = effectiveTier(user);
+    const limits = limitsFor(tier);
+
+    // Count only live listings — expired ones free up a slot, so the cap
+    // limits feed presence rather than lifetime postings.
+    const activeCount = await prisma.carListing.count({
+      where: { sellerId: user.id, isActive: true, expiresAt: { gt: new Date() } },
+    });
+
+    if (atListingLimit(tier, activeCount)) {
+      res.status(403).json({
+        error:
+          tier === 'SHOWROOM'
+            ? 'You have reached your active listing limit.'
+            : `Your ${limits.label} plan allows ${limits.maxActiveListings} active listings. Upgrade to list more.`,
+        code: 'LISTING_LIMIT_REACHED',
+        tier,
+        activeCount,
+        maxActiveListings: limits.maxActiveListings,
+      });
+      return;
+    }
+
+    const daysActive = limits.listingDays;
 
     const listing = await prisma.carListing.create({
       data: {

@@ -9,7 +9,12 @@ datasource db {
 
 enum AccountTier {
   BASIC
+  // Deprecated: superseded by the three dealer tiers below. Kept because
+  // existing rows reference it; treated as DEALER at runtime.
   PRO
+  STARTER
+  DEALER
+  SHOWROOM
 }
 
 enum CarCondition {
