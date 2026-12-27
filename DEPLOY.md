@@ -152,6 +152,58 @@ Use two phones, or one phone and the web version.
 - [ ] Tap the alert and answer
 - [ ] Hang up before it is answered: the alert should change to "Missed video call"
 
+## Part 3: Google sign-in, Google Analytics and Microsoft Clarity
+
+Each one stays off until its ID is filled in.
+
+### Microsoft Clarity (phones)
+
+The project ID is already in `mobile/eas.json`, so recording starts with the
+next phone build. It does not run in Expo Go, on the website or during
+`expo start`. Recording pauses on the sign-in, inbox, profile, payment and call
+screens. The first recordings can take two hours to appear.
+
+### Google Analytics (website)
+
+1. At <https://analytics.google.com>, create a property named CarBank with a
+   **Web** data stream, and copy its **Measurement ID** (`G-...`).
+2. In that stream, open **Enhanced measurement > Page views > Advanced** and
+   turn off **Page changes based on browser history events**. The app reports
+   its own pages; leaving this on counts them twice and includes payment links.
+3. Put the ID in `mobile/.env` as `EXPO_PUBLIC_GA_ID`, and restart the app.
+
+### Google sign-in
+
+1. At <https://console.cloud.google.com/auth/clients>, set up the consent screen
+   if asked, then create a client of type **Web application**. Under
+   **Authorized JavaScript origins** add `http://localhost`,
+   `http://localhost:8081` and the website's address.
+2. Put its client ID in `mobile/.env` as `EXPO_PUBLIC_GOOGLE_CLIENT_ID`, in
+   `mobile/eas.json` next to the Clarity ID, and in `backend/.env` as
+   `GOOGLE_CLIENT_ID`. Restart both.
+3. For Android, create a second client of type **Android** with the package name
+   `com.carbank.app` and the SHA-1 shown by `npx eas-cli@latest credentials`.
+   Its ID is not needed anywhere. An app installed from Google Play is signed
+   again by Google, so add another with the SHA-1 from the Play Console.
+4. On the consent screen, choose **Publish app**, or only test users can sign in.
+
+5. For iPhone, create a third client of type **iOS** with the bundle ID
+   `com.carbank.app`. Put its ID in `mobile/eas.json` as
+   `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and in `backend/.env` as
+   `GOOGLE_IOS_CLIENT_ID`. The iPhone app hides the Google button without it.
+
+### Sign in with Apple (iPhone)
+
+There is no ID to fill in, but iPhone builds need a paid Apple Developer
+account. The first `eas build --platform ios` turns the feature on for
+`com.carbank.app` when you sign in to that account. Android does not show this
+button. Not yet tested on a real iPhone.
+
+### Before publishing
+
+- [ ] Publish a privacy policy that mentions Google Analytics and Clarity
+- [ ] Declare both in the Play Store's **Data safety** form
+
 ## Before taking real money
 
 - [ ] Replace the Paystack and Flutterwave **test** keys in the server's `.env`

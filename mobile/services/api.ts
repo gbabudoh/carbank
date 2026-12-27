@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { getItem, setItem } from './storage';
+import { trackEvent } from './analytics';
 import { API_URL } from '../constants/config';
-import { CarListing, OwnListing } from '../types/car';
+import { CarListing, OwnListing, User } from '../types/car';
 
 const api = axios.create({ baseURL: API_URL, timeout: 15000 });
 
@@ -25,13 +26,41 @@ export async function register(data: {
 }) {
   const res = await api.post('/auth/register', data);
   await setItem('token', res.data.token);
+  trackEvent('sign_up', 'email');
   return res.data;
 }
 
 export async function login(email: string, password: string) {
   const res = await api.post('/auth/login', { email, password });
   await setItem('token', res.data.token);
+  trackEvent('login', 'email');
   return res.data;
+}
+
+export type SocialProvider = 'google' | 'apple';
+
+export type SocialResult =
+  | { step?: undefined; token: string; user: User }
+  /** This email already has an account: its password links the two */
+  | { step: 'password'; email: string }
+  /** New to CarBank */
+  | { step: 'details'; email: string; name: string };
+
+export async function signInWith(
+  provider: SocialProvider,
+  credential: string,
+  more: {
+    password?: string;
+    details?: { fullName: string; phone: string; state: string; lga: string };
+  } = {},
+): Promise<SocialResult> {
+  const res = await api.post(`/auth/${provider}`, { credential, ...more });
+  const result = res.data as SocialResult;
+  if (!result.step) {
+    await setItem('token', result.token);
+    trackEvent(more.details ? 'sign_up' : 'login', provider);
+  }
+  return result;
 }
 
 export async function getMe() {
@@ -73,6 +102,7 @@ export async function getListing(id: string) {
 
 export async function createListing(data: any) {
   const res = await api.post('/listings', data);
+  trackEvent('list_car');
   return res.data as { listing: CarListing; requiresPayment: boolean };
 }
 
@@ -142,6 +172,7 @@ export interface IncomingCallInfo {
 
 export async function initiateCall(listingId: string): Promise<CallSession> {
   const res = await api.post('/calls/initiate', { listingId });
+  trackEvent('start_video_call');
   return res.data;
 }
 
@@ -183,6 +214,7 @@ export async function sendMessage(data: {
   content: string;
 }) {
   const res = await api.post('/messages', data);
+  trackEvent('send_message');
   return res.data.message;
 }
 

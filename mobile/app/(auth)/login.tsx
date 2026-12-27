@@ -9,6 +9,7 @@ import { Colors, Spacing, FontSize, BorderRadius, FocusRing } from '../../consta
 import { login } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import AuthBackground from '../../components/ui/AuthBackground';
+import SocialSignIn from '../../components/auth/SocialSignIn';
 
 const HERO_CAR = require('../../assets/images/cars/auth_hero_car.png');
 const HERO_RATIO = 1200 / 440;
@@ -81,6 +82,8 @@ export default function LoginScreen() {
             <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
               <Text style={styles.buttonText}>{loading ? 'Signing in...' : 'Sign In'}</Text>
             </TouchableOpacity>
+
+            <SocialSignIn />
           </View>
 
           <TouchableOpacity onPress={() => router.push('/(auth)/register')}>

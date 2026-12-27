@@ -10,6 +10,7 @@ import { useAuthStore } from '../../store/auth';
 import { NIGERIAN_STATES, lgasFor } from '../../constants/nigeria';
 import HeaderBack, { goBack } from '../../components/ui/HeaderBack';
 import AuthBackground from '../../components/ui/AuthBackground';
+import SocialSignIn from '../../components/auth/SocialSignIn';
 import SelectField from '../../components/ui/SelectField';
 
 export default function RegisterScreen() {
@@ -94,6 +95,8 @@ export default function RegisterScreen() {
           <TouchableOpacity style={styles.button} onPress={handleRegister} disabled={loading}>
             <Text style={styles.buttonText}>{loading ? 'Creating...' : 'Create Account'}</Text>
           </TouchableOpacity>
+
+          <SocialSignIn />
         </View>
 
         <TouchableOpacity onPress={() => goBack('/(auth)/login')}>

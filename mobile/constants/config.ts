@@ -19,3 +19,9 @@ export const LIVEKIT_URL = process.env.EXPO_PUBLIC_LIVEKIT_URL ?? '';
 
 export const PAYSTACK_PUBLIC_KEY = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY ?? '';
 export const FLW_PUBLIC_KEY = process.env.EXPO_PUBLIC_FLW_PUBLIC_KEY ?? '';
+
+// Each of these stays off until it is filled in.
+export const CLARITY_ID = process.env.EXPO_PUBLIC_CLARITY_ID ?? '';
+export const GA_ID = process.env.EXPO_PUBLIC_GA_ID ?? '';
+export const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ?? '';
+export const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';

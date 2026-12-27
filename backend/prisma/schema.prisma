@@ -29,6 +29,10 @@ model User {
   phone            String        @unique
   email            String        @unique
   passwordHash     String
+  /// Google's own id for them, once they have signed in with Google
+  googleId         String?       @unique
+  /// The same, for Apple
+  appleId          String?       @unique
   /// Their photo, or a dealer's logo
   avatarUrl        String?
   state            String

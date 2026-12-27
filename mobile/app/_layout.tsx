@@ -4,12 +4,14 @@ import { StatusBar } from 'expo-status-bar';
 import { Colors, Gradients } from '../constants/theme';
 import { useAuthStore } from '../store/auth';
 import { useCallAlerts } from '../services/callAlerts';
+import { useScreenTracking } from '../services/screenTracking';
 import IncomingCall from '../components/call/IncomingCall';
 import HeaderBack from '../components/ui/HeaderBack';
 
 export default function RootLayout() {
   const { user, loadUser, refreshUser } = useAuthStore();
   useCallAlerts(user, refreshUser);
+  useScreenTracking();
 
   useEffect(() => {
     loadUser();
