@@ -1,111 +1,29 @@
-import { useCallback, useState } from 'react';
-import { View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, Elevation, Spacing, FontSize, BorderRadius } from '../constants/theme';
 import ScreenBackground from '../components/ui/ScreenBackground';
 import GradientButton from '../components/ui/GradientButton';
+import MyCarCard from '../components/listing/MyCarCard';
 import { usePagedList } from '../components/listing/usePagedList';
-import { formatPrice } from '../constants/nigeria';
-import { getMyListings, markSold } from '../services/api';
+import { getMyListings, getPlans } from '../services/api';
 import { useAuthStore } from '../store/auth';
-import { OwnListing, carTitle } from '../types/car';
-
-const STATUS: Record<OwnListing['status'], { label: string; color: string; tint: string }> = {
-  live: { label: 'Live', color: Colors.accent, tint: Colors.accentTintStrong },
-  unpaid: { label: 'Not paid', color: Colors.goldText, tint: Colors.goldTint },
-  expired: { label: 'Expired', color: Colors.error, tint: Colors.errorTint },
-  removed: { label: 'Removed by CarBank', color: Colors.error, tint: Colors.errorTint },
-  sold: { label: 'Sold', color: Colors.textMuted, tint: Colors.surfaceLight },
-};
-
-function statusNote(car: OwnListing) {
-  if (car.status === 'live') {
-    const days = Math.ceil((new Date(car.expiresAt).getTime() - Date.now()) / 86_400_000);
-    return `${days} ${days === 1 ? 'day' : 'days'} left`;
-  }
-  if (car.status === 'unpaid') return 'Buyers cannot see this car yet';
-  if (car.status === 'expired') return 'List it again from the Sell tab';
-  return '';
-}
-
-function MyCar({ car, onSold }: { car: OwnListing; onSold: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const status = STATUS[car.status];
-  const note = statusNote(car);
-
-  const confirmSold = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      await markSold(car.id);
-      setConfirming(false);
-      onSold();
-    } catch {
-      setError('Could not update this car. Please try again.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <View style={styles.card}>
-      <TouchableOpacity
-        onPress={() => router.push(`/listing/${car.id}`)}
-        // Buyers cannot open a removed car, and neither can its seller
-        disabled={car.status === 'removed'}
-        accessibilityRole="link"
-        activeOpacity={0.7}
-      >
-        <View style={styles.row}>
-          <Text style={styles.title}>{carTitle(car)}</Text>
-          <View style={[styles.chip, { backgroundColor: status.tint }]}>
-            <Text style={[styles.chipText, { color: status.color }]}>{status.label}</Text>
-          </View>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.price}>{formatPrice(car.priceNaira)}</Text>
-          <Text style={styles.note}>{note}</Text>
-        </View>
-      </TouchableOpacity>
-      {car.status === 'removed' && !!car.removedReason && (
-        <Text style={styles.error}>Reason: {car.removedReason}</Text>
-      )}
-
-      {car.status === 'live' && !confirming && (
-        <GradientButton
-          label="Mark as sold"
-          variant="outline"
-          size="md"
-          onPress={() => setConfirming(true)}
-          style={styles.action}
-        />
-      )}
-      {confirming && (
-        <View style={styles.action}>
-          <Text style={styles.question}>Take this car off CarBank as sold?</Text>
-          <View style={styles.confirmRow}>
-            <GradientButton
-              label="Cancel" variant="outline" size="md" disabled={saving}
-              onPress={() => setConfirming(false)} style={styles.half}
-            />
-            <GradientButton
-              label="Yes, sold" size="md" loading={saving}
-              onPress={confirmSold} style={styles.half}
-            />
-          </View>
-        </View>
-      )}
-      {!!error && <Text style={styles.error}>{error}</Text>}
-    </View>
-  );
-}
+import { Plan } from '../types/car';
 
 export default function MyCars() {
   const user = useAuthStore((s) => s.user);
   const refreshUser = useAuthStore((s) => s.refreshUser);
   const { items, loading, error, reload, loadMore } = usePagedList(getMyListings);
+  const [listingFee, setListingFee] = useState<number | null>(null);
+
+  useEffect(() => {
+    getPlans()
+      .then((plans: Plan[]) =>
+        setListingFee(plans.find((p) => p.billing === 'per_listing')?.priceNaira ?? null)
+      )
+      .catch(() => {}); // The checkout page still shows the price
+  }, []);
 
   const refresh = useCallback(() => {
     reload();
@@ -113,8 +31,9 @@ export default function MyCars() {
   }, [reload, refreshUser]);
   useFocusEffect(refresh);
 
-  const used = user?.activeListings ?? 0;
+  const live = user?.activeListings ?? 0;
   const max = user?.maxActiveListings;
+  const left = max == null ? null : Math.max(0, max - live);
   const isDealer = !!user && user.tier !== 'BASIC';
 
   return (
@@ -122,62 +41,79 @@ export default function MyCars() {
       <FlatList
         data={items}
         keyExtractor={(car) => car.id}
-        renderItem={({ item }) => <MyCar car={item} onSold={refresh} />}
+        renderItem={({ item }) => (
+          <MyCarCard car={item} fee={isDealer ? null : listingFee} onChanged={refresh} />
+        )}
+        onRefresh={refresh}
+        refreshing={false}
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.summary}>
-            <Text style={styles.slots}>
-              {max == null ? `${used} live, no limit` : `${used} of ${max} slots used`}
-            </Text>
+            <View style={styles.counts}>
+              <Text style={styles.live}>{max == null ? `${live} cars live` : `${live} of ${max} cars live`}</Text>
+              {left !== null && (
+                <Text style={[styles.left, left === 0 && styles.full]}>
+                  {left === 0 ? 'Limit reached' : `Room for ${left} more`}
+                </Text>
+              )}
+            </View>
             {max != null && (
               <View style={styles.bar}>
-                <View style={[styles.barFill, { width: `${Math.min(100, (used / max) * 100)}%` }]} />
+                <View style={[styles.barFill, { width: `${Math.min(100, (live / max) * 100)}%` }]} />
               </View>
             )}
-            {isDealer && (
+            <View style={styles.buttons}>
               <GradientButton
-                label="View my catalogue"
+                label="Sell a car"
+                icon={<Ionicons name="add" size={19} color={Colors.onAccent} />}
                 size="md"
-                onPress={() => router.push(`/dealer/${user.id}`)}
+                onPress={() => router.push('/sell')}
+                style={styles.button}
               />
-            )}
+              {isDealer && (
+                <GradientButton
+                  label="My dealer page"
+                  variant="outline"
+                  size="md"
+                  onPress={() => router.push(`/dealer/${user.id}`)}
+                  style={styles.button}
+                />
+              )}
+            </View>
           </View>
         }
         ListEmptyComponent={
           loading ? null : (
-            <Text style={styles.empty}>{error || 'You have not listed any cars yet'}</Text>
+            <View style={styles.empty}>
+              <Ionicons name={error ? 'cloud-offline-outline' : 'car-outline'} size={44} color={Colors.textDim} />
+              <Text style={styles.emptyText}>{error || 'You have not listed any cars yet'}</Text>
+              {!!error && <GradientButton label="Try again" size="md" onPress={refresh} style={styles.retry} />}
+            </View>
           )
         }
-        ListFooterComponent={loading ? <ActivityIndicator color={Colors.accent} /> : null}
+        ListFooterComponent={loading && items.length === 0 ? <ActivityIndicator color={Colors.accent} /> : null}
       />
     </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { padding: Spacing.md, paddingBottom: Spacing.xl, gap: Spacing.md },
-  summary: { gap: Spacing.sm },
-  slots: { color: Colors.text, fontSize: FontSize.lg, fontWeight: '800' },
-  bar: { height: 8, borderRadius: 4, backgroundColor: Colors.borderStrong, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: Colors.accent },
-  empty: { color: Colors.textMuted, fontSize: FontSize.md, textAlign: 'center', padding: Spacing.lg },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.md,
-    ...Elevation.sm,
+  list: { padding: Spacing.md, paddingBottom: Spacing.xl, gap: 12 },
+  summary: {
+    gap: 12, padding: Spacing.md, borderRadius: BorderRadius.xl, backgroundColor: Colors.surface, ...Elevation.sm,
   },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
-  title: { flex: 1, color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },
-  chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: BorderRadius.full },
-  chipText: { fontSize: FontSize.xs, fontWeight: '700' },
-  price: { color: Colors.accent, fontSize: FontSize.lg, fontWeight: '800', marginTop: 2 },
-  note: { flexShrink: 1, color: Colors.textMuted, fontSize: FontSize.sm, textAlign: 'right' },
-  action: { marginTop: Spacing.md },
-  question: { color: Colors.text, fontSize: FontSize.sm, fontWeight: '600', marginBottom: Spacing.sm },
-  confirmRow: { flexDirection: 'row', gap: Spacing.sm },
-  half: { flex: 1 },
-  error: { color: Colors.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
+  counts: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: Spacing.sm },
+  live: { color: Colors.text, fontSize: FontSize.lg, fontWeight: '800' },
+  left: { color: Colors.textMuted, fontSize: FontSize.sm, fontWeight: '600' },
+  full: { color: Colors.error },
+  bar: { height: 8, borderRadius: 4, backgroundColor: Colors.surfaceSunken, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 4, backgroundColor: Colors.accent },
+  buttons: { flexDirection: 'row', gap: 10 },
+  button: { flex: 1 },
+  empty: { alignItems: 'center', gap: Spacing.sm, padding: Spacing.xl },
+  emptyText: { color: Colors.textMuted, fontSize: FontSize.md, textAlign: 'center' },
+  retry: { minWidth: 150, marginTop: Spacing.sm },
 });

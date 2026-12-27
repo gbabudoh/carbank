@@ -39,6 +39,24 @@ export async function getMe() {
   return res.data.user;
 }
 
+export type AvatarFit = 'cover' | 'contain';
+
+export async function saveAvatar(picture: Blob, fit: AvatarFit) {
+  const res = await api.post('/auth/me/avatar', picture, {
+    params: { fit },
+    headers: { 'Content-Type': picture.type || 'image/jpeg' },
+    timeout: 60000,
+    // Otherwise axios turns a phone's file into text
+    transformRequest: (data) => data,
+  });
+  return res.data.avatarUrl as string;
+}
+
+export async function removeAvatar() {
+  await api.delete('/auth/me/avatar');
+  return null;
+}
+
 // ============== LISTINGS ==============
 
 export async function getFeed(state?: string, page = 1, lga?: string) {
@@ -65,6 +83,11 @@ export async function getMyListings(page: number) {
 
 export async function markSold(id: string) {
   await api.post(`/listings/${id}/sold`);
+}
+
+export async function relist(id: string) {
+  const res = await api.post(`/listings/${id}/relist`);
+  return res.data as { requiresPayment: boolean };
 }
 
 export async function getDealerCatalogue(dealerId: string, page: number) {

@@ -12,19 +12,11 @@ import {
 import ScreenBackground from '../../components/ui/ScreenBackground';
 import VideoPlaceholder from '../../components/video/VideoPlaceholder';
 import { VIDEO_ASPECT } from '../../constants/video';
+import Avatar from '../../components/ui/Avatar';
 import SellerBadge from '../../components/ui/SellerBadge';
 import { formatLocation, formatPrice } from '../../constants/nigeria';
 import { getListing, sendMessage } from '../../services/api';
 import { CarListing, CONDITION_LABELS, carTitle } from '../../types/car';
-
-function initials(name: string) {
-  return name
-    .split(' ')
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-}
 
 export default function ListingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -198,14 +190,7 @@ export default function ListingDetail() {
           activeOpacity={0.8}
           onPress={() => router.push(`/dealer/${listing.seller.id}`)}
         >
-          <LinearGradient
-            colors={Gradients.accent}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.sellerAvatar}
-          >
-            <Text style={styles.sellerInitials}>{initials(listing.seller.fullName)}</Text>
-          </LinearGradient>
+          <Avatar name={listing.seller.fullName} url={listing.seller.avatarUrl} size={50} />
 
           <View style={styles.sellerInfo}>
             <View style={styles.sellerNameRow}>
@@ -378,14 +363,6 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     ...Elevation.sm,
   },
-  sellerAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sellerInitials: { color: Colors.onAccent, fontWeight: '800', fontSize: FontSize.md },
   sellerInfo: { flex: 1 },
   sellerNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   sellerName: { flexShrink: 1, color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },

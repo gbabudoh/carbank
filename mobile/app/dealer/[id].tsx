@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
+import Avatar from '../../components/ui/Avatar';
 import SellerBadge from '../../components/ui/SellerBadge';
 import CarCard from '../../components/listing/CarCard';
 import { useCardPlayback } from '../../components/listing/useCardPlayback';
@@ -61,8 +62,15 @@ export default function DealerCatalogue() {
             end={{ x: 1, y: 1 }}
             style={styles.banner}
           >
-            <Text style={styles.name}>{dealer.fullName}</Text>
-            <SellerBadge tier={dealer.tier} />
+            <View style={styles.who}>
+              <View style={styles.ring}>
+                <Avatar name={dealer.fullName} url={dealer.avatarUrl} size={64} />
+              </View>
+              <View style={styles.names}>
+                <Text style={styles.name}>{dealer.fullName}</Text>
+                <SellerBadge tier={dealer.tier} />
+              </View>
+            </View>
             <View style={styles.facts}>
               <Ionicons name="location" size={13} color="#6EE7B7" />
               <Text style={styles.fact}>
@@ -95,6 +103,9 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     ...Elevation.md,
   },
+  who: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  ring: { borderRadius: 35, borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' },
+  names: { flex: 1, alignItems: 'flex-start', gap: 6 },
   name: { color: Colors.onAccent, fontSize: FontSize.xl, fontWeight: '800', letterSpacing: -0.4 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
   fact: { color: 'rgba(255,255,255,0.82)', fontSize: FontSize.sm },

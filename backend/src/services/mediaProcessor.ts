@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
@@ -41,7 +42,7 @@ export async function ensureBucket() {
         Effect: 'Allow',
         Principal: { AWS: ['*'] },
         Action: ['s3:GetObject'],
-        Resource: [`arn:aws:s3:::${bucket}/videos/*`],
+        Resource: ['videos', 'avatars'].map((folder) => `arn:aws:s3:::${bucket}/${folder}/*`),
       },
     ],
   });
@@ -51,6 +52,24 @@ export async function ensureBucket() {
 export function generateUploadKey(userId: string, type: 'exterior' | 'interior'): string {
   const unique = crypto.randomUUID();
   return `videos/${userId}/${type}-${unique}.mp4`;
+}
+
+export async function savePicture(key: string, jpeg: Buffer): Promise<string> {
+  await storage.send(new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    Body: jpeg,
+    ContentType: 'image/jpeg',
+    // Every picture has its own address, so phones may keep it
+    CacheControl: 'public, max-age=31536000, immutable',
+  }));
+  return getPublicUrl(key);
+}
+
+export async function deleteStored(publicUrl: string): Promise<void> {
+  const base = getPublicUrl('');
+  if (!publicUrl.startsWith(base)) return;
+  await storage.send(new DeleteObjectCommand({ Bucket: bucket, Key: publicUrl.slice(base.length) }));
 }
 
 export async function getPresignedUploadUrl(key: string): Promise<string> {

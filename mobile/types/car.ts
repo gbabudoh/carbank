@@ -22,6 +22,8 @@ export interface User {
   tier: AccountTier;
   proExpiresAt?: string;
   responseRate?: number;
+  avatarUrl?: string | null;
+  createdAt?: string;
   activeListings?: number;
   maxActiveListings?: number;
 }
@@ -35,6 +37,7 @@ export interface CarListing {
     tier: AccountTier;
     responseRate: number;
     state: string;
+    avatarUrl?: string | null;
   };
   make: string;
   model: string;
@@ -58,6 +61,7 @@ export interface CarListing {
 /** One of the signed-in seller's own cars. */
 export type OwnListing = Omit<CarListing, 'seller'> & {
   status: 'live' | 'expired' | 'sold' | 'unpaid' | 'removed';
+  interest?: { calls: number; messages: number };
   /** Why CarBank staff removed it. */
   removedReason?: string | null;
 };

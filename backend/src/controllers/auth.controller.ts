@@ -4,8 +4,11 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../config/db';
 import { effectiveTier, limitsFor } from '../config/tiers';
+import avatarRoutes from './avatar.controller';
 
 const router = Router();
+
+router.use('/me/avatar', avatarRoutes);
 
 const registerSchema = z.object({
   fullName: z.string().min(2),
@@ -120,7 +123,7 @@ router.get('/me', async (req: Request, res: Response) => {
     const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET!) as { userId: string };
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, fullName: true, email: true, phone: true, state: true, lga: true, tier: true, proExpiresAt: true, responseRate: true, createdAt: true, suspendedAt: true },
+      select: { id: true, fullName: true, email: true, phone: true, state: true, lga: true, tier: true, proExpiresAt: true, responseRate: true, avatarUrl: true, createdAt: true, suspendedAt: true },
     });
     if (!user) {
       res.status(404).json({ error: 'User not found' });

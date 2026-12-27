@@ -229,16 +229,21 @@ router.get('/mine', authenticate, async (req: AuthRequest, res: Response) => {
     const [rows, total] = await Promise.all([
       prisma.carListing.findMany({
         where,
-        // Live cars first, newest at the top
-        orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        include: { _count: { select: { messages: true, calls: true } } },
+        // Live, expired, unpaid, sold, then those removed by staff
+        orderBy: [
+          { removedAt: { sort: 'asc', nulls: 'first' } },
+          { isActive: 'desc' }, { expiresAt: 'desc' }, { id: 'asc' },
+        ],
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
       }),
       prisma.carListing.count({ where }),
     ]);
     res.json({
-      listings: rows.map((l) => ({
+      listings: rows.map(({ _count, ...l }) => ({
         ...publicListing(l),
+        interest: _count,
         status: ownStatus(l),
         removedReason: l.removedReason,
       })),
@@ -268,12 +273,53 @@ router.post('/:id/sold', authenticate, async (req: AuthRequest, res: Response) =
   }
 });
 
+/** Puts an expired or unpaid car back up as it was. Dealers at once, others once they have paid. */
+router.post('/:id/relist', authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const listing = await prisma.carListing.findUnique({ where: { id }, include: { seller: true } });
+    if (!listing || listing.sellerId !== req.userId) {
+      res.status(404).json({ error: 'Car not found.' });
+      return;
+    }
+    const status = ownStatus(listing);
+    if (status !== 'expired' && status !== 'unpaid') {
+      res.status(409).json({ error: 'This car cannot be put live again. Please refresh the page.' });
+      return;
+    }
+
+    const tier = effectiveTier(listing.seller);
+    const limits = limitsFor(tier);
+    const live = await prisma.carListing.count({
+      where: { sellerId: listing.sellerId, isActive: true, expiresAt: { gt: new Date() } },
+    });
+    if (atListingLimit(tier, live)) {
+      res.status(403).json({
+        error: `You already have ${live} cars live, which is your limit. Mark one as sold or choose a bigger plan.`,
+      });
+      return;
+    }
+
+    const requiresPayment = limits.billing === 'per_listing';
+    if (!requiresPayment) {
+      await prisma.carListing.update({
+        where: { id },
+        data: { isActive: true, expiresAt: new Date(Date.now() + limits.listingDays * 24 * 60 * 60 * 1000) },
+      });
+    }
+    res.json({ requiresPayment });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 router.get('/dealer/:sellerId', authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const dealer = await prisma.user.findUnique({
       where: { id: String(req.params.sellerId) },
       select: {
-        id: true, fullName: true, tier: true, proExpiresAt: true,
+        id: true, fullName: true, avatarUrl: true, tier: true, proExpiresAt: true,
         responseRate: true, state: true, lga: true, suspendedAt: true,
       },
     });
@@ -427,7 +473,7 @@ router.get('/:id', async (req, res) => {
     const listing = await prisma.carListing.findUnique({
       where: { id: req.params.id, removedAt: null, seller: { suspendedAt: null } },
       include: {
-        seller: { select: { id: true, fullName: true, tier: true, proExpiresAt: true, responseRate: true, state: true } },
+        seller: { select: { id: true, fullName: true, avatarUrl: true, tier: true, proExpiresAt: true, responseRate: true, state: true } },
       },
     });
     if (!listing) {

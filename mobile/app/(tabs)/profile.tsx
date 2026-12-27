@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  View, Text, TouchableOpacity, StyleSheet, Alert, ScrollView, ActivityIndicator,
-} from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius,
 } from '../../constants/theme';
+import Avatar from '../../components/ui/Avatar';
+import MenuRow from '../../components/ui/MenuRow';
 import ScreenBackground from '../../components/ui/ScreenBackground';
-import GradientButton from '../../components/ui/GradientButton';
+import SellerBadge from '../../components/ui/SellerBadge';
+import AvatarSheet from '../../components/profile/AvatarSheet';
+import PlanCard from '../../components/profile/PlanCard';
 import { useAuthStore } from '../../store/auth';
 import { startPaystackPayment } from '../../services/paystack';
 import { getPlans } from '../../services/api';
@@ -17,17 +19,20 @@ import { CallAlertStatus, getCallAlertStatus, turnOnCallAlerts } from '../../ser
 import { Plan, AccountTier } from '../../types/car';
 
 export default function ProfileScreen() {
-  const { user, logout, refreshUser } = useAuthStore();
+  const { user, setUser, logout, refreshUser } = useAuthStore();
   const [callAlerts, setCallAlerts] = useState<CallAlertStatus>('unsupported');
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [upgrading, setUpgrading] = useState<AccountTier | null>(null);
+  const [planError, setPlanError] = useState('');
+  const [editingPicture, setEditingPicture] = useState(false);
+
   useFocusEffect(useCallback(() => {
     refreshUser();
     getCallAlertStatus().then(setCallAlerts).catch(() => {});
   }, [refreshUser]));
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [upgrading, setUpgrading] = useState<AccountTier | null>(null);
 
   useEffect(() => {
-    getPlans().then(setPlans).catch(() => {});
+    getPlans().then(setPlans).catch(() => setPlanError('Could not load the plans. Check your connection.'));
   }, []);
 
   const handleLogout = async () => {
@@ -37,6 +42,7 @@ export default function ProfileScreen() {
 
   const handleUpgrade = async (tier: AccountTier) => {
     setUpgrading(tier);
+    setPlanError('');
     try {
       const payment = await startPaystackPayment(tier);
       router.push({
@@ -44,225 +50,198 @@ export default function ProfileScreen() {
         params: { url: payment.checkoutUrl, reference: payment.reference },
       });
     } catch {
-      Alert.alert('Error', 'Could not start upgrade payment');
+      setPlanError('Could not start the payment. Please try again.');
     } finally {
       setUpgrading(null);
     }
   };
 
-  const currentTier = user?.tier ?? 'BASIC';
-  const currentPlan = plans.find((p) => p.tier === currentTier);
-  const paidPlans = plans.filter((p) => p.billing === 'monthly');
+  if (!user) return <ScreenBackground><View /></ScreenBackground>;
+
+  const isDealer = user.tier !== 'BASIC';
+  const live = user.activeListings ?? 0;
+  const limit = user.maxActiveListings;
+  const full = limit != null && live >= limit;
+  const basic = plans.find((p) => p.tier === 'BASIC');
 
   return (
     <ScreenBackground>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <LinearGradient
-            colors={Gradients.accent}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.avatar}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <LinearGradient colors={Gradients.header} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
+          <TouchableOpacity
+            onPress={() => setEditingPicture(true)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={user.avatarUrl ? 'Change your picture' : 'Add a picture'}
           >
-            <Text style={styles.avatarInitials}>
-              {(user?.fullName || '?')
-                .split(' ')
-                .map((w) => w[0])
-                .slice(0, 2)
-                .join('')
-                .toUpperCase()}
-            </Text>
-          </LinearGradient>
-          <Text style={styles.name}>{user?.fullName}</Text>
-          <Text style={styles.email}>{user?.email}</Text>
-          <View style={[styles.tierBadge, currentTier !== 'BASIC' && styles.paidBadge]}>
-            <Text style={[styles.tierText, currentTier !== 'BASIC' && styles.paidText]}>
-              {(currentPlan?.label ?? currentTier).toUpperCase()}
-            </Text>
+            <View style={styles.ring}>
+              <Avatar name={user.fullName} url={user.avatarUrl} size={78} />
+            </View>
+            <View style={styles.camera}>
+              <Ionicons name="camera" size={15} color={Colors.accent} />
+            </View>
+          </TouchableOpacity>
+          <View style={styles.who}>
+            <Text style={styles.name} numberOfLines={2}>{user.fullName}</Text>
+            <Text style={styles.email} numberOfLines={1}>{user.email}</Text>
+            <View style={styles.badge}><SellerBadge tier={user.tier} /></View>
           </View>
+        </LinearGradient>
+
+        <View style={styles.stats}>
+          <Stat value={limit == null ? `${live}` : `${live} of ${limit}`} label="Cars live" warn={full} />
+          <Stat value={`${Math.round((user.responseRate ?? 1) * 100)}%`} label="Reply rate" />
+          {!!user.createdAt && (
+            <Stat
+              value={new Date(user.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}
+              label="Joined"
+            />
+          )}
         </View>
 
-        <View style={styles.section}>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Location</Text>
-            <Text style={styles.rowValue}>
-              {[user?.lga, user?.state].filter(Boolean).join(', ') || '—'}
-            </Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Response Rate</Text>
-            <Text style={styles.rowValue}>{((user?.responseRate || 1) * 100).toFixed(0)}%</Text>
-          </View>
-          {user?.maxActiveListings != null && (
-            <>
-              <View style={styles.divider} />
-              <View style={styles.row}>
-                <Text style={styles.rowLabel}>Active Listings</Text>
-                <Text
-                  style={[
-                    styles.rowValue,
-                    (user.activeListings ?? 0) >= user.maxActiveListings && styles.rowValueFull,
-                  ]}
-                >
-                  {user.activeListings ?? 0} of {user.maxActiveListings}
-                </Text>
-              </View>
-            </>
+        <Text style={styles.heading}>Selling</Text>
+        <View style={styles.group}>
+          <MenuRow first icon="car-sport" label="My Cars" onPress={() => router.push('/my-cars')} />
+          <MenuRow icon="add-circle" label="Sell a car" onPress={() => router.push('/sell')} />
+          {isDealer && (
+            <MenuRow icon="storefront" label="My dealer page" onPress={() => router.push(`/dealer/${user.id}`)} />
           )}
+        </View>
+
+        <Text style={styles.heading}>Account</Text>
+        <View style={styles.group}>
+          <MenuRow
+            first
+            icon="image"
+            label={isDealer ? 'Picture or logo' : 'Profile picture'}
+            value={user.avatarUrl ? 'Change' : 'Add'}
+            onPress={() => setEditingPicture(true)}
+          />
+          <MenuRow icon="location" label="Location" value={[user.lga, user.state].filter(Boolean).join(', ')} />
+          {!!user.phone && <MenuRow icon="call" label="Phone" value={user.phone} />}
           {callAlerts !== 'unsupported' && (
-            <>
-              <View style={styles.divider} />
-              <TouchableOpacity
-                style={styles.row}
-                disabled={callAlerts === 'on'}
-                onPress={() => turnOnCallAlerts().then(setCallAlerts).catch(() => {})}
-                accessibilityRole="button"
-              >
-                <Text style={styles.rowLabel}>Call Alerts</Text>
-                <Text style={[styles.rowValue, callAlerts === 'off' && styles.rowValueFull]}>
-                  {callAlerts === 'on' ? 'On' : 'Off, tap to turn on'}
-                </Text>
-              </TouchableOpacity>
-            </>
+            <MenuRow
+              icon="notifications"
+              label="Call alerts"
+              value={callAlerts === 'on' ? 'On' : 'Turn on'}
+              warn={callAlerts === 'off'}
+              onPress={callAlerts === 'on'
+                ? undefined
+                : () => { turnOnCallAlerts().then(setCallAlerts).catch(() => {}); }}
+            />
           )}
         </View>
 
-        <GradientButton
-          label="My Cars"
-          icon={<Ionicons name="car-sport" size={20} color={Colors.onAccent} />}
-          onPress={() => router.push('/my-cars')}
-          style={{ marginTop: Spacing.md }}
-        />
-
-        <Text style={styles.sectionHeading}>Dealer plans</Text>
-        {plans.length === 0 ? (
-          <ActivityIndicator color={Colors.accent} style={{ marginVertical: Spacing.lg }} />
-        ) : (
-          paidPlans.map((plan) => {
-            const isCurrent = plan.tier === currentTier;
-            const busy = upgrading === plan.tier;
-            return (
-              <TouchableOpacity
-                key={plan.tier}
-                style={[styles.planCard, isCurrent && styles.planCardCurrent]}
-                activeOpacity={0.85}
-                disabled={isCurrent || busy}
-                onPress={() => handleUpgrade(plan.tier)}
-              >
-                <View style={styles.planTop}>
-                  <Text style={styles.planLabel}>{plan.label}</Text>
-                  {isCurrent ? (
-                    <View style={styles.currentChip}>
-                      <Text style={styles.currentChipText}>CURRENT</Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.planPrice}>
-                      ₦{plan.priceNaira.toLocaleString()}
-                      <Text style={styles.planPer}>/mo</Text>
-                    </Text>
-                  )}
-                </View>
-                <Text style={styles.planMeta}>
-                  {plan.maxActiveListings === null
-                    ? 'Unlimited active listings'
-                    : `Up to ${plan.maxActiveListings} active listings`}
-                  {' · '}
-                  {plan.listingDays}-day listings
-                </Text>
-                {busy && (
-                  <ActivityIndicator
-                    color={Colors.accent}
-                    style={{ marginTop: Spacing.sm }}
-                  />
-                )}
-              </TouchableOpacity>
-            );
-          })
+        <Text style={styles.heading}>{isDealer ? 'Your plan' : 'Become a dealer'}</Text>
+        {!isDealer && basic && (
+          <Text style={styles.intro}>
+            You pay ₦{basic.priceNaira.toLocaleString()} for each car now. With a monthly plan you can list more
+            cars, get your own dealer page and show higher in the feed.
+          </Text>
         )}
+        {!!planError && <Text style={styles.error} accessibilityLiveRegion="polite">{planError}</Text>}
+        {plans.length === 0 && !planError && (
+          <ActivityIndicator color={Colors.accent} style={{ marginVertical: Spacing.lg }} />
+        )}
+        {plans.filter((p) => p.billing === 'monthly').map((plan) => (
+          <PlanCard
+            key={plan.tier}
+            plan={plan}
+            current={plan.tier === user.tier}
+            endsAt={user.proExpiresAt}
+            busy={upgrading === plan.tier}
+            disabled={upgrading !== null}
+            onChoose={() => handleUpgrade(plan.tier)}
+          />
+        ))}
 
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+        <TouchableOpacity style={styles.logout} onPress={handleLogout} activeOpacity={0.8} accessibilityRole="button">
           <Ionicons name="log-out-outline" size={20} color={Colors.error} />
           <Text style={styles.logoutText}>Sign Out</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <AvatarSheet
+        user={user}
+        visible={editingPicture}
+        onClose={() => setEditingPicture(false)}
+        onChanged={(avatarUrl) => setUser({ ...user, avatarUrl })}
+      />
     </ScreenBackground>
   );
 }
 
+function Stat({ value, label, warn = false }: { value: string; label: string; warn?: boolean }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={[styles.statValue, warn && styles.statWarn]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { paddingHorizontal: Spacing.md, paddingTop: Spacing.xl, paddingBottom: Spacing.xxl },
-  header: { alignItems: 'center', marginBottom: Spacing.xl },
-  sectionHeading: {
-    color: Colors.textDim,
-    fontSize: FontSize.xs,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginBottom: Spacing.sm,
+  content: { paddingHorizontal: Spacing.md, paddingTop: Spacing.md, paddingBottom: Spacing.xl },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md + 4,
+    borderRadius: BorderRadius.xxl,
+    ...Elevation.md,
   },
-  planCard: {
+  ring: { borderRadius: 42, borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' },
+  camera: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    padding: Spacing.md,
-    marginBottom: Spacing.sm,
     ...Elevation.sm,
   },
-  planCardCurrent: { borderColor: Colors.accent, backgroundColor: Colors.accentTint },
-  planTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  planLabel: { color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },
-  planPrice: { color: Colors.accent, fontSize: FontSize.lg, fontWeight: '800' },
-  planPer: { color: Colors.textMuted, fontSize: FontSize.sm, fontWeight: '600' },
-  planMeta: { color: Colors.textMuted, fontSize: FontSize.sm, marginTop: 4 },
-  currentChip: {
-    backgroundColor: Colors.accent,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: BorderRadius.full,
-  },
-  currentChipText: { color: Colors.onAccent, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  avatar: {
-    width: 84, height: 84, borderRadius: 42,
-    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md,
-    ...Elevation.accent,
-  },
-  avatarInitials: { color: Colors.onAccent, fontSize: FontSize.xl, fontWeight: '800' },
-  name: { fontSize: FontSize.xl, fontWeight: '800', color: Colors.text, letterSpacing: -0.4 },
-  email: { fontSize: FontSize.sm, color: Colors.textMuted, marginTop: 2 },
-  tierBadge: {
-    marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 5,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.accentTint,
-  },
-  paidBadge: { backgroundColor: Colors.gold },
-  tierText: { color: Colors.accent, fontWeight: '800', fontSize: FontSize.xs, letterSpacing: 0.6 },
-  paidText: { color: Colors.text },
-  section: {
-    backgroundColor: Colors.surface,
+  who: { flex: 1, minWidth: 0, gap: 3 },
+  name: { color: Colors.onAccent, fontSize: FontSize.xl, fontWeight: '800', letterSpacing: -0.4 },
+  email: { color: 'rgba(255,255,255,0.82)', fontSize: FontSize.sm },
+  badge: { flexDirection: 'row', marginTop: 5 },
+
+  stats: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  stat: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
     borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    marginBottom: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    backgroundColor: Colors.surface,
     ...Elevation.sm,
   },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: Spacing.md },
-  divider: { height: 1, backgroundColor: Colors.hairline },
-  rowLabel: { color: Colors.textMuted, fontSize: FontSize.md },
-  rowValue: { color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },
-  rowValueFull: { color: Colors.error },
-  logoutBtn: {
+  statValue: { color: Colors.text, fontSize: 16, fontWeight: '800' },
+  statWarn: { color: Colors.error },
+  statLabel: { color: Colors.textMuted, fontSize: FontSize.xs, fontWeight: '600' },
+
+  heading: { color: Colors.text, fontSize: FontSize.md, fontWeight: '800', marginTop: Spacing.lg, marginBottom: 10 },
+  group: {
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.xl,
+    backgroundColor: Colors.surface,
+    ...Elevation.sm,
+  },
+  intro: { color: Colors.textMuted, fontSize: FontSize.sm, lineHeight: 19, marginBottom: 12 },
+  error: { color: Colors.error, fontSize: FontSize.sm, fontWeight: '600', marginBottom: 12 },
+  logout: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
     gap: Spacing.sm,
+    minHeight: 50,
+    marginTop: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    backgroundColor: Colors.errorTint,
   },
-  logoutText: { color: Colors.error, fontSize: FontSize.md, fontWeight: '600' },
+  logoutText: { color: Colors.error, fontSize: FontSize.md, fontWeight: '700' },
 });

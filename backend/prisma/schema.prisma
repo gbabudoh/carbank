@@ -29,6 +29,8 @@ model User {
   phone            String        @unique
   email            String        @unique
   passwordHash     String
+  /// Their photo, or a dealer's logo
+  avatarUrl        String?
   state            String
   lga              String?
   tier             AccountTier   @default(BASIC)
