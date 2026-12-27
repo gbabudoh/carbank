@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius,
+  Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius, FocusRing,
 } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
 import HeaderBack from '../../components/ui/HeaderBack';
@@ -543,6 +543,7 @@ const styles = StyleSheet.create({
   stepLabelActive: { color: Colors.text },
   label: { color: Colors.textMuted, fontSize: FontSize.sm, marginBottom: Spacing.xs, marginTop: Spacing.sm },
   input: {
+    ...FocusRing,
     backgroundColor: Colors.surface,
     color: Colors.text,
     fontSize: FontSize.md,

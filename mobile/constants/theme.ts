@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Light palette — app chrome, forms, lists, detail screens
 export const Colors = {
   background: '#F6FAFC',
@@ -153,3 +155,10 @@ export const BorderRadius = {
   xxl: 28,
   full: 9999,
 };
+
+/** Browsers frame the field being typed in, in black. On web this makes it a thin green edge. */
+export const FocusRing = (
+  Platform.OS === 'web'
+    ? { outlineColor: Colors.accent, outlineWidth: 1.5, outlineOffset: -1 }
+    : {}
+) as object;

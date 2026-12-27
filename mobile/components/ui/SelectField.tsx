@@ -93,7 +93,7 @@ export default function SelectField({
             <View style={styles.searchRow}>
               <Ionicons name="search" size={17} color={Colors.textDim} />
               <TextInput
-                style={styles.searchInput}
+                style={[styles.searchInput, noOutline]}
                 placeholder={allowCustom ? 'Search or type your own' : 'Search'}
                 placeholderTextColor={Colors.textDim}
                 value={query}
@@ -152,6 +152,9 @@ export default function SelectField({
     </View>
   );
 }
+
+// The search bar around the field already frames it
+const noOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
 const styles = StyleSheet.create({
   label: { color: Colors.textMuted, fontSize: FontSize.sm, marginBottom: Spacing.xs },

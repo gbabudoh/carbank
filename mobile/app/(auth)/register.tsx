@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../constants/theme';
+import { Colors, Spacing, FontSize, BorderRadius, FocusRing } from '../../constants/theme';
 import { register } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import { NIGERIAN_STATES, lgasFor } from '../../constants/nigeria';
@@ -122,6 +122,7 @@ const styles = StyleSheet.create({
   },
   label: { color: Colors.textMuted, fontSize: FontSize.sm, marginBottom: Spacing.xs },
   input: {
+    ...FocusRing,
     backgroundColor: Colors.surface,
     color: Colors.text,
     fontSize: FontSize.md,

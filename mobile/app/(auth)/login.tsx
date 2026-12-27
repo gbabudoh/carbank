@@ -5,7 +5,7 @@ import {
   ScrollView, Image, useWindowDimensions,
 } from 'react-native';
 import { router } from 'expo-router';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../constants/theme';
+import { Colors, Spacing, FontSize, BorderRadius, FocusRing } from '../../constants/theme';
 import { login } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import AuthBackground from '../../components/ui/AuthBackground';
@@ -126,6 +126,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   input: {
+    ...FocusRing,
     backgroundColor: Colors.surface,
     color: Colors.text,
     fontSize: FontSize.md,

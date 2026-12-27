@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
-import { Colors, Elevation, Spacing, FontSize, BorderRadius } from '../../constants/theme';
+import { Colors, Elevation, Spacing, FontSize, BorderRadius, FocusRing } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
 import SellerBadge from '../../components/ui/SellerBadge';
 import GradientButton from '../../components/ui/GradientButton';
@@ -149,6 +149,7 @@ const styles = StyleSheet.create({
   resultTagText: { color: Colors.accent, fontSize: FontSize.xs, fontWeight: '700' },
   label: { color: Colors.textMuted, fontSize: FontSize.sm, marginBottom: Spacing.xs, marginTop: Spacing.sm },
   input: {
+    ...FocusRing,
     backgroundColor: Colors.surface,
     color: Colors.text,
     fontSize: FontSize.md,
