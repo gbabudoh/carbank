@@ -14,6 +14,7 @@ const STATUS: Record<OwnListing['status'], { label: string; color: string; tint:
   live: { label: 'Live', color: Colors.accent, tint: Colors.accentTintStrong },
   unpaid: { label: 'Not paid', color: Colors.goldText, tint: Colors.goldTint },
   expired: { label: 'Expired', color: Colors.error, tint: Colors.errorTint },
+  removed: { label: 'Removed by CarBank', color: Colors.error, tint: Colors.errorTint },
   sold: { label: 'Sold', color: Colors.textMuted, tint: Colors.surfaceLight },
 };
 
@@ -52,6 +53,8 @@ function MyCar({ car, onSold }: { car: OwnListing; onSold: () => void }) {
     <View style={styles.card}>
       <TouchableOpacity
         onPress={() => router.push(`/listing/${car.id}`)}
+        // Buyers cannot open a removed car, and neither can its seller
+        disabled={car.status === 'removed'}
         accessibilityRole="link"
         activeOpacity={0.7}
       >
@@ -66,6 +69,9 @@ function MyCar({ car, onSold }: { car: OwnListing; onSold: () => void }) {
           <Text style={styles.note}>{note}</Text>
         </View>
       </TouchableOpacity>
+      {car.status === 'removed' && !!car.removedReason && (
+        <Text style={styles.error}>Reason: {car.removedReason}</Text>
+      )}
 
       {car.status === 'live' && !confirming && (
         <GradientButton

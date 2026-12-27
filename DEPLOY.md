@@ -71,6 +71,21 @@ sites keep running. If `certbot` is missing, install it with
 Open <https://carbank-api.feendesk.com/health> on your phone. Seeing
 `"status":"ok"` means the backend is online.
 
+### 6. Create your admin dashboard login
+
+```bash
+sudo docker compose exec api node dist/scripts/createOwner.js you@example.com "Your Name"
+```
+
+This prints a temporary password. Open
+<https://carbank-api.feendesk.com/admin>, sign in with it, scan the code with an
+authenticator app such as Google Authenticator, and choose your own password.
+Add other staff from the dashboard. If you lose your phone, run the same command
+again to get back in.
+
+Keep `JWT_SECRET` in `.env` the same from then on. Changing it signs every app
+user out, and every staff member would need a sign-in reset.
+
 ### Updating it later
 
 If `backend/prisma/schema.prisma` changed, update the database first by running

@@ -38,6 +38,9 @@ model User {
   sentMessages     MessageDrop[] @relation("SentMessages")
   receivedMessages MessageDrop[] @relation("ReceivedMessages")
   pushDevices      PushDevice[]
+  /// Set by staff. A suspended user cannot sign in and their cars are hidden.
+  suspendedAt      DateTime?
+  suspendedReason  String?
   createdAt        DateTime      @default(now())
 }
 
@@ -52,10 +55,10 @@ model PushDevice {
 }
 
 model CarListing {
-  id               String       @id @default(uuid())
+  id               String        @id @default(uuid())
   sellerId         String
-  seller           User         @relation(fields: [sellerId], references: [id])
-  vinHash          String       @unique
+  seller           User          @relation(fields: [sellerId], references: [id])
+  vinHash          String        @unique
   vinRaw           String
   make             String
   model            String
@@ -69,12 +72,17 @@ model CarListing {
   area             String?
   exteriorVideoUrl String
   interiorVideoUrl String
-  isActive         Boolean      @default(false)
+  isActive         Boolean       @default(false)
+  /// Set by staff, and shown to the seller. Hides the car whatever isActive says.
+  removedAt        DateTime?
+  removedReason    String?
+  /// When staff looked at it. Cars go live without waiting for this.
+  reviewedAt       DateTime?
   expiresAt        DateTime
-  customDutyPaid   Boolean      @default(false)
+  customDutyPaid   Boolean       @default(false)
   messages         MessageDrop[]
   calls            VideoCall[]
-  createdAt        DateTime     @default(now())
+  createdAt        DateTime      @default(now())
 
   @@index([state])
   @@index([state, lga])
@@ -101,24 +109,81 @@ model MessageDrop {
 }
 
 model VideoCall {
-  id          String     @id @default(uuid())
-  listingId   String
-  listing     CarListing @relation(fields: [listingId], references: [id])
-  callerId    String
-  sellerId    String
-  roomName    String     @unique
-  startedAt   DateTime   @default(now())
-  endedAt     DateTime?
-  completed   Boolean    @default(false)
+  id        String     @id @default(uuid())
+  listingId String
+  listing   CarListing @relation(fields: [listingId], references: [id])
+  callerId  String
+  sellerId  String
+  roomName  String     @unique
+  startedAt DateTime   @default(now())
+  endedAt   DateTime?
+  completed Boolean    @default(false)
+}
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  SUPPORT
+  FINANCE
+}
+
+/// People who run CarBank. Kept apart from User, so no app account can ever
+/// reach the dashboard.
+model Staff {
+  id                 String         @id @default(uuid())
+  email              String         @unique
+  fullName           String
+  role               StaffRole
+  passwordHash       String
+  mustChangePassword Boolean        @default(true)
+  /// Encrypted
+  totpSecret         String?
+  totpConfirmedAt    DateTime?
+  lastTotpStep       Int?
+  failedCodes        Int            @default(0)
+  lockedUntil        DateTime?
+  disabledAt         DateTime?
+  lastLoginAt        DateTime?
+  createdAt          DateTime       @default(now())
+  sessions           StaffSession[]
+}
+
+model StaffSession {
+  /// SHA-256 of the cookie, so this table cannot be used to sign in
+  id         String   @id
+  staffId    String
+  staff      Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([staffId])
+}
+
+/// Names are copied in, so an entry stays readable whatever happens later.
+model AdminLog {
+  id          String   @id @default(uuid())
+  staffId     String
+  staffName   String
+  action      String
+  targetType  String?
+  targetId    String?
+  targetLabel String?
+  reason      String?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetId])
 }
 
 model Payment {
-  id              String   @id @default(uuid())
-  userId          String
-  paystackRef     String   @unique
-  amount          Int
-  plan            AccountTier
-  listingId       String?
-  status          String   @default("pending")
-  createdAt       DateTime @default(now())
+  id          String      @id @default(uuid())
+  userId      String
+  paystackRef String      @unique
+  amount      Int
+  plan        AccountTier
+  listingId   String?
+  status      String      @default("pending")
+  createdAt   DateTime    @default(now())
 }

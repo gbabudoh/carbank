@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isAxiosError } from 'axios';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform,
   ScrollView, Image, useWindowDimensions,
@@ -30,8 +31,9 @@ export default function LoginScreen() {
       const data = await login(email, password);
       setUser(data.user);
       router.replace('/(tabs)');
-    } catch {
-      Alert.alert('Error', 'Invalid email or password');
+    } catch (err) {
+      const suspended = isAxiosError(err) && err.response?.data?.code === 'SUSPENDED';
+      Alert.alert('Error', suspended ? err.response!.data.error : 'Invalid email or password');
     } finally {
       setLoading(false);
     }

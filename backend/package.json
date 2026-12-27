@@ -6,6 +6,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "admin:build": "npm --prefix admin ci && npm --prefix admin run build",
+    "admin:owner": "tsx src/scripts/createOwner.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",

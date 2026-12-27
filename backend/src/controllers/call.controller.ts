@@ -6,6 +6,7 @@ import { createLiveKitToken, livekitUrl, participantCount } from '../config/live
 import {
   MAX_CALL_SECONDS, RING_SECONDS, activeWhere, describeCall, finishCall, ringingWhere,
 } from '../services/callLifecycle';
+import { onSale } from '../services/listingStatus';
 import { alertIncomingCall, isPushToken } from '../services/push';
 
 const router = Router();
@@ -35,7 +36,7 @@ router.post('/initiate', authenticate, async (req: AuthRequest, res: Response) =
   try {
     const userId = req.userId!;
     const listing = await prisma.carListing.findFirst({
-      where: { id: String(req.body.listingId), isActive: true, expiresAt: { gt: new Date() } },
+      where: { ...onSale(), id: String(req.body.listingId) },
       include: { seller: { select: { id: true, fullName: true } } },
     });
     if (!listing) {

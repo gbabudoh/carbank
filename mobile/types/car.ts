@@ -57,7 +57,9 @@ export interface CarListing {
 
 /** One of the signed-in seller's own cars. */
 export type OwnListing = Omit<CarListing, 'seller'> & {
-  status: 'live' | 'expired' | 'sold' | 'unpaid';
+  status: 'live' | 'expired' | 'sold' | 'unpaid' | 'removed';
+  /** Why CarBank staff removed it. */
+  removedReason?: string | null;
 };
 
 export interface MessageDrop {

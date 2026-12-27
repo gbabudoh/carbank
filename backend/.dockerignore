@@ -6,3 +6,6 @@
 !tsconfig.json
 !prisma
 !src
+!admin
+admin/node_modules
+admin/dist

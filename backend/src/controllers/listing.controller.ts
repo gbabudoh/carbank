@@ -6,6 +6,7 @@ import { validateVin, hashVin, decodeVin } from '../services/vinDecoder';
 import { calculateListingScore, CarListingMetrics } from '../services/rankingAlgorithm';
 import { generateUploadKey, getPublicUrl, getPresignedUploadUrl, uploadedVideoProblem } from '../services/mediaProcessor';
 import { effectiveTier, limitsFor, atListingLimit } from '../config/tiers';
+import { SOLD, onSale } from '../services/listingStatus';
 
 const router = Router();
 
@@ -37,10 +38,13 @@ function publicSeller<T extends { tier: string; proExpiresAt: Date | null }>(sel
 
 /**
  * Every car leaves the server through here. The VIN stays behind: copied
- * chassis numbers are used to clone cars and forge papers.
+ * chassis numbers are used to clone cars and forge papers. So do staff notes.
  */
-function publicListing<T extends { vinRaw: string; vinHash: string; priceNaira: bigint }>(listing: T) {
-  const { vinRaw, vinHash, priceNaira, ...rest } = listing;
+function publicListing<T extends {
+  vinRaw: string; vinHash: string; priceNaira: bigint;
+  removedAt: Date | null; removedReason: string | null; reviewedAt: Date | null;
+}>(listing: T) {
+  const { vinRaw, vinHash, priceNaira, removedAt, removedReason, reviewedAt, ...rest } = listing;
   return { ...rest, priceNaira: priceNaira.toString() };
 }
 
@@ -62,7 +66,7 @@ router.get('/feed', authenticate, async (req: AuthRequest, res: Response) => {
     const limit = 20;
 
     const listings = await prisma.carListing.findMany({
-      where: { isActive: true, expiresAt: { gt: new Date() } },
+      where: onSale(),
       include: {
         seller: {
           select: {
@@ -111,7 +115,7 @@ router.get('/feed', authenticate, async (req: AuthRequest, res: Response) => {
 router.get('/search', authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const { state, lga, area, make, condition, minPrice, maxPrice } = req.query;
-    const where: any = { isActive: true, expiresAt: { gt: new Date() } };
+    const where: any = onSale();
 
     if (state) where.state = state as string;
     if (lga) where.lga = lga as string;
@@ -172,13 +176,8 @@ router.get('/upload-url/:type', authenticate, async (req: AuthRequest, res: Resp
 
 const PAGE_SIZE = 20;
 
-/**
- * There is no "sold" column, so a sold car is stored as inactive with this
- * expiry. Unpaid cars are inactive too, but always carry a real date.
- */
-const SOLD = new Date(0);
-
-function ownStatus(l: { isActive: boolean; expiresAt: Date }) {
+function ownStatus(l: { isActive: boolean; expiresAt: Date; removedAt: Date | null }) {
+  if (l.removedAt) return 'removed';
   if (!l.isActive) return l.expiresAt.getTime() === SOLD.getTime() ? 'sold' : 'unpaid';
   return l.expiresAt > new Date() ? 'live' : 'expired';
 }
@@ -203,6 +202,7 @@ router.get('/mine', authenticate, async (req: AuthRequest, res: Response) => {
       listings: rows.map((l) => ({
         ...publicListing(l),
         status: ownStatus(l),
+        removedReason: l.removedReason,
       })),
       total,
       hasMore: page * PAGE_SIZE < total,
@@ -236,18 +236,18 @@ router.get('/dealer/:sellerId', authenticate, async (req: AuthRequest, res: Resp
       where: { id: String(req.params.sellerId) },
       select: {
         id: true, fullName: true, tier: true, proExpiresAt: true,
-        responseRate: true, state: true, lga: true,
+        responseRate: true, state: true, lga: true, suspendedAt: true,
       },
     });
     const tier = dealer ? effectiveTier(dealer) : 'BASIC';
     // A catalogue is part of a monthly plan, so it closes when the plan lapses
-    if (!dealer || tier === 'BASIC') {
+    if (!dealer || dealer.suspendedAt || tier === 'BASIC') {
       res.status(404).json({ error: 'This dealer catalogue is not available.' });
       return;
     }
 
     const page = pageOf(req);
-    const where = { sellerId: dealer.id, isActive: true, expiresAt: { gt: new Date() } };
+    const where = { ...onSale(), sellerId: dealer.id };
     const live = await prisma.carListing.count({ where });
     // Matters after a downgrade, when more cars can be live than the plan shows
     const total = Math.min(live, limitsFor(tier).maxActiveListings ?? live);
@@ -260,7 +260,8 @@ router.get('/dealer/:sellerId', authenticate, async (req: AuthRequest, res: Resp
       take,
     });
 
-    const seller = publicSeller(dealer);
+    const { suspendedAt, ...open } = dealer;
+    const seller = publicSeller(open);
     res.json({
       dealer: seller,
       listings: rows.map((l) => ({ ...publicListing(l), seller })),
@@ -298,6 +299,14 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     const stillLive = existing?.isActive && existing.expiresAt > new Date();
     if (existing && (stillLive || existing.sellerId !== req.userId)) {
       res.status(409).json({ error: 'A listing with this VIN already exists' });
+      return;
+    }
+
+    // Listing it again must not undo a decision made by staff
+    if (existing?.removedAt) {
+      res.status(403).json({
+        error: 'CarBank removed this car, so it cannot be listed again. Please contact support.',
+      });
       return;
     }
 
@@ -354,7 +363,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
 
     // The same seller listing a car again (unpaid, sold or expired) reuses its record
     const listing = existing
-      ? await prisma.carListing.update({ where: { id: existing.id }, data })
+      ? await prisma.carListing.update({ where: { id: existing.id }, data: { ...data, reviewedAt: null } })
       : await prisma.carListing.create({
           data: { ...data, sellerId: user.id, vinHash: vinH, vinRaw: body.vin.toUpperCase() },
         });
@@ -378,7 +387,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
 router.get('/:id', async (req, res) => {
   try {
     const listing = await prisma.carListing.findUnique({
-      where: { id: req.params.id },
+      where: { id: req.params.id, removedAt: null, seller: { suspendedAt: null } },
       include: {
         seller: { select: { id: true, fullName: true, tier: true, proExpiresAt: true, responseRate: true, state: true } },
       },

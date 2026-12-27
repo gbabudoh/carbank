@@ -37,6 +37,20 @@ npm run db:seed          # optional demo data
 npm run dev
 ```
 
+### Admin dashboard
+
+A private website for staff, served by the backend at `/admin`.
+
+```bash
+cd backend
+npm run admin:build
+npm run admin:owner -- you@example.com "Your Name"   # prints a temporary password
+```
+
+Then open <http://localhost:3000/admin>. Staff accounts are separate from app
+accounts, and signing in needs a code from an authenticator app. The source is
+in `backend/admin/` (pages) and `backend/src/admin/` (server).
+
 ### Mobile
 
 ```bash

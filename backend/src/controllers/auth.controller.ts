@@ -77,6 +77,13 @@ router.post('/login', async (req: Request, res: Response) => {
       res.status(401).json({ error: 'Invalid credentials' });
       return;
     }
+    if (user.suspendedAt) {
+      res.status(403).json({
+        error: 'Your account has been suspended. Please contact CarBank support.',
+        code: 'SUSPENDED',
+      });
+      return;
+    }
 
     const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, {
       expiresIn: '30d',
@@ -113,10 +120,15 @@ router.get('/me', async (req: Request, res: Response) => {
     const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET!) as { userId: string };
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, fullName: true, email: true, phone: true, state: true, lga: true, tier: true, proExpiresAt: true, responseRate: true, createdAt: true },
+      select: { id: true, fullName: true, email: true, phone: true, state: true, lga: true, tier: true, proExpiresAt: true, responseRate: true, createdAt: true, suspendedAt: true },
     });
     if (!user) {
       res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    const { suspendedAt, ...account } = user;
+    if (suspendedAt) {
+      res.status(401).json({ error: 'This account is not active' });
       return;
     }
 
@@ -138,7 +150,7 @@ router.get('/me', async (req: Request, res: Response) => {
 
     res.json({
       user: {
-        ...user,
+        ...account,
         tier,
         activeListings,
         maxActiveListings: limits.maxActiveListings,
