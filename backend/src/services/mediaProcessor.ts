@@ -1,22 +1,38 @@
 import crypto from 'crypto';
-import { Client } from 'minio';
+import {
+  CreateBucketCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  PutBucketPolicyCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
-const minioClient = new Client({
-  endPoint: new URL(process.env.S3_ENDPOINT!).hostname,
-  port: parseInt(new URL(process.env.S3_ENDPOINT!).port) || (process.env.S3_USE_SSL === 'true' ? 443 : 80),
-  useSSL: process.env.S3_USE_SSL === 'true',
-  accessKey: process.env.S3_ACCESS_KEY!,
-  secretKey: process.env.S3_SECRET_KEY!,
+const storage = new S3Client({
+  endpoint: process.env.S3_ENDPOINT!,
   region: process.env.S3_REGION || 'us-east-1',
-  pathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY!,
+    secretAccessKey: process.env.S3_SECRET_KEY!,
+  },
+  forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+  // Otherwise upload links demand a checksum that the app does not send
+  requestChecksumCalculation: 'WHEN_REQUIRED',
+  responseChecksumValidation: 'WHEN_REQUIRED',
 });
 
 const bucket = process.env.S3_BUCKET!;
 
+const isMissing = (err: any) => err?.$metadata?.httpStatusCode === 404;
+
 export async function ensureBucket() {
-  const exists = await minioClient.bucketExists(bucket);
-  if (!exists) {
-    await minioClient.makeBucket(bucket, process.env.S3_REGION || 'us-east-1');
+  try {
+    await storage.send(new HeadBucketCommand({ Bucket: bucket }));
+  } catch (err) {
+    if (!isMissing(err)) throw err;
+    await storage.send(new CreateBucketCommand({ Bucket: bucket }));
   }
   const policy = JSON.stringify({
     Version: '2012-10-17',
@@ -29,7 +45,7 @@ export async function ensureBucket() {
       },
     ],
   });
-  await minioClient.setBucketPolicy(bucket, policy);
+  await storage.send(new PutBucketPolicyCommand({ Bucket: bucket, Policy: policy }));
 }
 
 export function generateUploadKey(userId: string, type: 'exterior' | 'interior'): string {
@@ -38,7 +54,7 @@ export function generateUploadKey(userId: string, type: 'exterior' | 'interior')
 }
 
 export async function getPresignedUploadUrl(key: string): Promise<string> {
-  return minioClient.presignedPutObject(bucket, key, 60 * 15);
+  return getSignedUrl(storage, new PutObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 60 * 15 });
 }
 
 export function getPublicUrl(key: string): string {
@@ -56,10 +72,10 @@ export const MIN_VIDEO_SECONDS = 15;
 export const MAX_VIDEO_SECONDS = 45;
 
 async function readBytes(key: string, offset: number, length: number): Promise<Buffer> {
-  const stream = await minioClient.getPartialObject(bucket, key, offset, length);
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks);
+  const { Body } = await storage.send(
+    new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=${offset}-${offset + length - 1}` })
+  );
+  return Buffer.from(await Body!.transformToByteArray());
 }
 
 /**
@@ -106,7 +122,7 @@ export async function uploadedVideoProblem(videoUrl: string, userId: string): Pr
 
   try {
     const key = videoUrl.slice(getPublicUrl('').length);
-    const { size } = await minioClient.statObject(bucket, key);
+    const { ContentLength: size = 0 } = await storage.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
     if (size > MAX_VIDEO_BYTES) return 'Each video must be 50 MB or smaller.';
 
     const seconds = await videoSeconds(key, size);
@@ -117,15 +133,9 @@ export async function uploadedVideoProblem(videoUrl: string, userId: string): Pr
     }
     return null;
   } catch (err: any) {
-    if (err?.code === 'NotFound' || err?.code === 'NoSuchKey') {
+    if (isMissing(err)) {
       return 'Your video did not finish uploading. Please upload it again.';
     }
     throw err;
   }
 }
-
-export async function getPresignedDownloadUrl(key: string): Promise<string> {
-  return minioClient.presignedGetObject(bucket, key, 60 * 60);
-}
-
-export { minioClient, bucket };

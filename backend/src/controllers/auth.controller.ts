@@ -61,7 +61,7 @@ router.post('/register', async (req: Request, res: Response) => {
     });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      res.status(400).json({ error: err.errors });
+      res.status(400).json({ error: err.issues });
       return;
     }
     console.error(err);
@@ -102,7 +102,7 @@ router.post('/login', async (req: Request, res: Response) => {
     });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      res.status(400).json({ error: err.errors });
+      res.status(400).json({ error: err.issues });
       return;
     }
     console.error(err);

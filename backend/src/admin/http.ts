@@ -37,7 +37,7 @@ export const handle =
       if (!res.headersSent) res.json(body ?? { ok: true });
     } catch (err) {
       if (err instanceof AdminError) res.status(err.status).json({ error: err.message });
-      else if (err instanceof z.ZodError) res.status(400).json({ error: err.errors[0].message });
+      else if (err instanceof z.ZodError) res.status(400).json({ error: err.issues[0].message });
       else {
         console.error('Admin request failed:', err);
         res.status(500).json({ error: 'Something went wrong. Please try again.' });

@@ -27,7 +27,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     res.status(201).json({ message });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      res.status(400).json({ error: err.errors });
+      res.status(400).json({ error: err.issues });
       return;
     }
     console.error(err);
