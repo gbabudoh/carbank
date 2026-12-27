@@ -7,6 +7,7 @@ import { Colors, Elevation, Gradients, Spacing, FontSize, BorderRadius } from '.
 import { endCall, getIncomingCall, IncomingCallInfo } from '../../services/api';
 import { useRingtone } from '../../services/ringtone';
 import { useAuthStore } from '../../store/auth';
+import { carTitle } from '../../types/car';
 
 const CHECK_EVERY_MS = 4000;
 
@@ -69,7 +70,7 @@ export default function IncomingCall() {
         <Text style={styles.label}>Incoming video call</Text>
         <Text style={styles.name} numberOfLines={1}>{call.callerName}</Text>
         <Text style={styles.car} numberOfLines={1}>
-          {call.listing.year} {call.listing.make} {call.listing.model}
+          {carTitle(call.listing)}
         </Text>
       </View>
       <TouchableOpacity

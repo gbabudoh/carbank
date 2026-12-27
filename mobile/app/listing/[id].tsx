@@ -15,7 +15,7 @@ import { VIDEO_ASPECT } from '../../constants/video';
 import SellerBadge from '../../components/ui/SellerBadge';
 import { formatLocation, formatPrice } from '../../constants/nigeria';
 import { getListing, sendMessage } from '../../services/api';
-import { CarListing, CONDITION_LABELS } from '../../types/car';
+import { CarListing, CONDITION_LABELS, carTitle } from '../../types/car';
 
 function initials(name: string) {
   return name
@@ -145,7 +145,7 @@ export default function ListingDetail() {
 
         <Text style={styles.price}>{formatPrice(listing.priceNaira)}</Text>
         <Text style={styles.title}>
-          {listing.year} {listing.make} {listing.model}
+          {carTitle(listing)}
         </Text>
         <View style={styles.locationRow}>
           <Ionicons name="location" size={13} color={Colors.textMuted} />

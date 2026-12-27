@@ -11,7 +11,7 @@ import VideoPlaceholder from '../video/VideoPlaceholder';
 import SellerBadge from '../ui/SellerBadge';
 import { VIDEO_ASPECT } from '../../constants/video';
 import { formatLocation, formatPrice } from '../../constants/nigeria';
-import { CarListing, CONDITION_LABELS } from '../../types/car';
+import { CarListing, CONDITION_LABELS, carTitle } from '../../types/car';
 
 interface Props {
   item: CarListing;
@@ -157,7 +157,7 @@ export default function CarCard({ item, isActive, playing, onPlay, onPause, inCa
         <View style={styles.pill}>
           <Text style={styles.priceText}>{formatPrice(item.priceNaira)}</Text>
           <Text style={styles.specText}>
-            {item.year} {item.make} {item.model}
+            {carTitle(item)}
           </Text>
           <Text style={styles.metaText}>
             {formatLocation(item.state, item.lga, item.area, { short: true })} ·{' '}

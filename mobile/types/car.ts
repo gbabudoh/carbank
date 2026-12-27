@@ -79,3 +79,9 @@ export const CONDITION_LABELS: Record<CarCondition, string> = {
   NIGERIAN_USED: 'Nigerian Used',
   BRAND_NEW: 'Brand New',
 };
+
+/** Some sellers type the make again in the model, as in "Toyota Toyota Yaris". */
+export function carTitle({ year, make, model }: Pick<CarListing, 'year' | 'make' | 'model'>) {
+  const repeated = model.toLowerCase().startsWith(`${make.toLowerCase()} `);
+  return `${year} ${repeated ? '' : `${make} `}${model}`;
+}

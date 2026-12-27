@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/db';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { validateVin, hashVin, decodeVin } from '../services/vinDecoder';
@@ -9,6 +10,8 @@ import { effectiveTier, limitsFor, atListingLimit } from '../config/tiers';
 import { SOLD, onSale } from '../services/listingStatus';
 
 const router = Router();
+
+const PAGE_SIZE = 20;
 
 const createListingSchema = z.object({
   vin: z.string().length(17),
@@ -112,42 +115,79 @@ router.get('/feed', authenticate, async (req: AuthRequest, res: Response) => {
   }
 });
 
+const SEARCH_ORDER = {
+  newest: { createdAt: 'desc' },
+  cheapest: { priceNaira: 'asc' },
+  dearest: { priceNaira: 'desc' },
+  mileage: { mileageKm: 'asc' },
+} as const;
+
+const wholeNumber = z.string().regex(/^\d{1,15}$/).transform(Number).optional();
+const searchSchema = z.object({
+  q: z.string().max(80).optional(),
+  state: z.string().max(80).optional(),
+  lga: z.string().max(80).optional(),
+  condition: createListingSchema.shape.condition.optional(),
+  minPrice: wholeNumber,
+  maxPrice: wholeNumber,
+  minYear: z.string().regex(/^\d{4}$/).transform(Number).optional(),
+  dutyPaid: z.literal('true').optional(),
+  sort: z.enum(['newest', 'cheapest', 'dearest', 'mileage']).default('newest'),
+  page: z.string().regex(/^[1-9]\d{0,5}$/).transform(Number).default(1),
+});
+
+/** One typed word may be part of a make, model or place, or a whole year. */
+function matchesWord(word: string): Prisma.CarListingWhereInput {
+  const has = { contains: word, mode: 'insensitive' as const };
+  return {
+    OR: [
+      { make: has }, { model: has }, { state: has }, { lga: has }, { area: has },
+      ...(/^\d{4}$/.test(word) ? [{ year: Number(word) }] : []),
+    ],
+  };
+}
+
 router.get('/search', authenticate, async (req: AuthRequest, res: Response) => {
+  const asked = searchSchema.safeParse(req.query);
+  if (!asked.success) {
+    res.status(400).json({ error: 'Please check your search and try again.' });
+    return;
+  }
+  const { q, state, lga, condition, minPrice, maxPrice, minYear, dutyPaid, sort, page } = asked.data;
+
   try {
-    const { state, lga, area, make, condition, minPrice, maxPrice } = req.query;
-    const where: any = onSale();
+    const where: Prisma.CarListingWhereInput = {
+      ...onSale(),
+      state,
+      lga,
+      condition,
+      priceNaira: { gte: minPrice, lte: maxPrice },
+      year: { gte: minYear },
+      customDutyPaid: dutyPaid && true,
+      AND: (q ?? '').split(/[\s,]+/).filter(Boolean).map(matchesWord),
+    };
 
-    if (state) where.state = state as string;
-    if (lga) where.lga = lga as string;
-    if (area) where.area = { contains: area as string, mode: 'insensitive' };
-    if (make) {
-      const q = (make as string).trim();
-      where.OR = [
-        { make: { contains: q, mode: 'insensitive' } },
-        { model: { contains: q, mode: 'insensitive' } },
-      ];
-    }
-    if (condition) where.condition = condition as string;
-    if (minPrice || maxPrice) {
-      where.priceNaira = {};
-      if (minPrice) where.priceNaira.gte = BigInt(minPrice as string);
-      if (maxPrice) where.priceNaira.lte = BigInt(maxPrice as string);
-    }
-
-    const listings = await prisma.carListing.findMany({
-      where,
-      include: {
-        seller: { select: { id: true, fullName: true, tier: true, proExpiresAt: true, state: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+    const [listings, total] = await Promise.all([
+      prisma.carListing.findMany({
+        where,
+        include: {
+          seller: { select: { id: true, fullName: true, tier: true, proExpiresAt: true, state: true } },
+        },
+        // The id settles ties, so no car is repeated or missed between pages
+        orderBy: [SEARCH_ORDER[sort], { id: 'asc' }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      }),
+      prisma.carListing.count({ where }),
+    ]);
 
     res.json({
       listings: listings.map((l) => ({
         ...publicListing(l),
         seller: publicSeller(l.seller),
       })),
+      total,
+      hasMore: page * PAGE_SIZE < total,
     });
   } catch (err) {
     console.error(err);
@@ -173,8 +213,6 @@ router.get('/upload-url/:type', authenticate, async (req: AuthRequest, res: Resp
 });
 
 // --- A seller's own cars, and dealer catalogues ---
-
-const PAGE_SIZE = 20;
 
 function ownStatus(l: { isActive: boolean; expiresAt: Date; removedAt: Date | null }) {
   if (l.removedAt) return 'removed';

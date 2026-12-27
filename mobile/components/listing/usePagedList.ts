@@ -45,9 +45,19 @@ export function usePagedList<T extends { id: string }>(load: (page: number) => P
   }, [load]);
 
   const reload = useCallback(() => fetchPage(1), [fetchPage]);
+  /** Empties the list and ignores any answer still on its way. */
+  const reset = useCallback(() => {
+    latest.current++;
+    busy.current = false;
+    next.current = null;
+    setItems([]);
+    setTotal(0);
+    setError('');
+    setLoading(true);
+  }, []);
   const loadMore = useCallback(() => {
     if (!busy.current && next.current !== null) fetchPage(next.current);
   }, [fetchPage]);
 
-  return { items, total, loading, error, reload, loadMore };
+  return { items, total, loading, error, reload, loadMore, reset };
 }

@@ -77,9 +77,22 @@ export async function getDealerCatalogue(dealerId: string, page: number) {
   };
 }
 
-export async function searchListings(params: Record<string, string>) {
+export type SearchSort = 'newest' | 'cheapest' | 'dearest' | 'mileage';
+
+export async function searchListings(params: {
+  q?: string;
+  state?: string;
+  lga?: string;
+  condition?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  minYear?: number;
+  dutyPaid?: 'true';
+  sort: SearchSort;
+  page: number;
+}) {
   const res = await api.get('/listings/search', { params });
-  return res.data.listings;
+  return res.data as { listings: CarListing[]; total: number; hasMore: boolean };
 }
 
 export async function getUploadUrl(type: 'exterior' | 'interior') {

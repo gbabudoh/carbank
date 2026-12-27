@@ -8,7 +8,7 @@ import { usePagedList } from '../components/listing/usePagedList';
 import { formatPrice } from '../constants/nigeria';
 import { getMyListings, markSold } from '../services/api';
 import { useAuthStore } from '../store/auth';
-import { OwnListing } from '../types/car';
+import { OwnListing, carTitle } from '../types/car';
 
 const STATUS: Record<OwnListing['status'], { label: string; color: string; tint: string }> = {
   live: { label: 'Live', color: Colors.accent, tint: Colors.accentTintStrong },
@@ -59,7 +59,7 @@ function MyCar({ car, onSold }: { car: OwnListing; onSold: () => void }) {
         activeOpacity={0.7}
       >
         <View style={styles.row}>
-          <Text style={styles.title}>{car.year} {car.make} {car.model}</Text>
+          <Text style={styles.title}>{carTitle(car)}</Text>
           <View style={[styles.chip, { backgroundColor: status.tint }]}>
             <Text style={[styles.chipText, { color: status.color }]}>{status.label}</Text>
           </View>

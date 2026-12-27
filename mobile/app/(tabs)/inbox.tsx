@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Elevation, Spacing, FontSize, BorderRadius } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
 import { getInbox, markMessageRead } from '../../services/api';
-import { MessageDrop } from '../../types/car';
+import { MessageDrop, carTitle } from '../../types/car';
 
 export default function InboxScreen() {
   const [messages, setMessages] = useState<MessageDrop[]>([]);
@@ -70,7 +70,7 @@ export default function InboxScreen() {
               </View>
               {item.listing && (
                 <Text style={styles.carInfo}>
-                  {item.listing.year} {item.listing.make} {item.listing.model}
+                  {carTitle(item.listing)}
                 </Text>
               )}
             </View>
