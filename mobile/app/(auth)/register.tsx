@@ -3,12 +3,12 @@ import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ScrollView,
 } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, FontSize, BorderRadius } from '../../constants/theme';
 import { register } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import { NIGERIAN_STATES, lgasFor } from '../../constants/nigeria';
+import HeaderBack, { goBack } from '../../components/ui/HeaderBack';
 import AuthBackground from '../../components/ui/AuthBackground';
 import SelectField from '../../components/ui/SelectField';
 
@@ -56,12 +56,12 @@ export default function RegisterScreen() {
         style={styles.container}
         contentContainerStyle={[styles.inner, { paddingTop: insets.top + Spacing.sm }]}
       >
-        <TouchableOpacity style={styles.backRow} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color={Colors.accent} />
-        </TouchableOpacity>
+        <View style={styles.backRow}>
+          <HeaderBack fallback="/(auth)/login" />
+        </View>
 
         <Text style={styles.title}>Join CarBank</Text>
-        <Text style={styles.subtitle}>Verified sellers. Real video. No middlemen.</Text>
+        <Text style={styles.subtitle}>Real car videos. Live video calls. Deal directly with sellers.</Text>
 
         <View style={styles.card}>
           <TextInput style={styles.input} placeholder="Full Name" placeholderTextColor={Colors.textDim} value={fullName} onChangeText={setFullName} />
@@ -96,8 +96,8 @@ export default function RegisterScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={styles.link}>Already have an account? Sign In</Text>
+        <TouchableOpacity onPress={() => goBack('/(auth)/login')}>
+          <Text style={styles.link}>Already have an account? <Text style={styles.linkStrong}>Sign In</Text></Text>
         </TouchableOpacity>
       </ScrollView>
     </AuthBackground>
@@ -107,17 +107,15 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
   inner: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xxl },
-  backRow: { width: 40, height: 40, justifyContent: 'center', marginBottom: Spacing.sm, marginLeft: -Spacing.sm },
-  title: { fontSize: FontSize.xxl, fontWeight: '800', color: Colors.text, letterSpacing: -0.5 },
-  subtitle: { fontSize: FontSize.md, color: Colors.textMuted, marginTop: Spacing.xs, marginBottom: Spacing.lg },
+  backRow: { marginBottom: Spacing.sm, marginLeft: -Spacing.sm },
+  title: { fontSize: FontSize.xxl, fontWeight: '800', color: Colors.onAccent, letterSpacing: -0.5 },
+  subtitle: { fontSize: FontSize.md, color: 'rgba(255,255,255,0.78)', marginTop: Spacing.xs, marginBottom: Spacing.lg },
   card: {
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    backgroundColor: Colors.surface,
     borderRadius: BorderRadius.xl,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
     padding: Spacing.lg,
     shadowColor: '#0F172A',
-    shadowOpacity: 0.07,
+    shadowOpacity: 0.3,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
     elevation: 3,
@@ -147,5 +145,6 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   buttonText: { color: '#FFFFFF', fontSize: FontSize.lg, fontWeight: '700' },
-  link: { color: Colors.accent, textAlign: 'center', marginTop: Spacing.lg, fontSize: FontSize.md },
+  link: { color: 'rgba(255,255,255,0.78)', textAlign: 'center', marginTop: Spacing.lg, fontSize: FontSize.md },
+  linkStrong: { color: Colors.onAccent, fontWeight: '700' },
 });

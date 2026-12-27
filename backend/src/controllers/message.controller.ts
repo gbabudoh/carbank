@@ -56,8 +56,9 @@ router.get('/inbox', authenticate, async (req: AuthRequest, res: Response) => {
 
 router.patch('/:id/read', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    await prisma.messageDrop.update({
-      where: { id: req.params.id },
+    // Only the person it was sent to can mark a message read
+    await prisma.messageDrop.updateMany({
+      where: { id: String(req.params.id), receiverId: req.userId! },
       data: { isRead: true },
     });
     res.json({ success: true });

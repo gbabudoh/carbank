@@ -1,36 +1,33 @@
 import { ReactNode } from 'react';
 import { View, StyleSheet } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Gradients } from '../../constants/theme';
-import ScreenBackground from './ScreenBackground';
-import CarPattern from './CarPattern';
 
+/** Deep emerald backdrop shared by the sign-in and register screens. */
 export default function AuthBackground({ children }: { children: ReactNode }) {
   return (
-    <ScreenBackground bloom="emerald">
-      <CarPattern />
-
-      {/* Softens the pattern toward the bottom so the form card is not
-          competing with artwork directly behind it */}
+    <View style={styles.root}>
+      <StatusBar style="light" />
       <LinearGradient
-        colors={Gradients.fade}
-        locations={Gradients.fadeStops}
-        style={styles.dissolve}
+        colors={Gradients.auth}
+        locations={Gradients.authStops}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* Full-bleed diagonal light, so there is no shape edge to see */}
+      <LinearGradient
+        colors={Gradients.authSheen}
+        start={{ x: 1, y: 0 }}
+        end={{ x: 0.1, y: 0.6 }}
+        style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-
       <View style={styles.content}>{children}</View>
-    </ScreenBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  dissolve: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '38%',
-  },
+  root: { flex: 1, backgroundColor: Gradients.auth[0] },
   content: { flex: 1 },
 });

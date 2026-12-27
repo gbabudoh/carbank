@@ -1,42 +1,92 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, ActivityIndicator,
+  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, ActivityIndicator, Platform,
+  BackHandler,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius,
 } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
+import HeaderBack from '../../components/ui/HeaderBack';
 import GradientButton from '../../components/ui/GradientButton';
-import { createListing, getUploadUrl } from '../../services/api';
+import { createListing, getPlans, getUploadUrl } from '../../services/api';
+import { useAuthStore } from '../../store/auth';
 import { startPaystackPayment, startFlutterwavePayment } from '../../services/paystack';
-import { CONDITION_LABELS, CarCondition } from '../../types/car';
+import { CONDITION_LABELS, CarCondition, Plan } from '../../types/car';
 import { NIGERIAN_STATES, lgasFor, areaHintsFor } from '../../constants/nigeria';
 import SelectField from '../../components/ui/SelectField';
+import { VIDEO_MAX_MB, VIDEO_MAX_SECONDS, VIDEO_MIN_SECONDS } from '../../constants/video';
 
-const STEPS = ['VIN & Specs', 'Exterior Video', 'Interior Video', 'Price & Pay'];
+const STEPS = ['VIN & Specs', 'Exterior Video', 'Interior Video', 'Price & Publish'];
 
-async function uploadVideo(type: 'exterior' | 'interior', fileUri: string): Promise<string> {
+/** Returns what is wrong with a chosen video, or null if it can be uploaded. */
+function videoProblem(asset: ImagePicker.ImagePickerAsset, bytes: number): string | null {
+  if (asset.mimeType && !/mp4|quicktime|m4v|3gpp/i.test(asset.mimeType)) {
+    return 'This video type is not supported. Please use an MP4 or MOV video.';
+  }
+
+  // The picker reports milliseconds on phones but seconds on web
+  const seconds = (asset.duration ?? 0) / (Platform.OS === 'web' ? 1 : 1000);
+  // Recordings often land a fraction either side of the length aimed for
+  if (Number.isFinite(seconds) && seconds > 0) {
+    const length = `${Math.round(seconds)} second${Math.round(seconds) === 1 ? '' : 's'}`;
+    if (seconds < VIDEO_MIN_SECONDS - 0.5) {
+      return `This video is only ${length} long. Buyers need at least ${VIDEO_MIN_SECONDS} seconds to see the car properly.`;
+    }
+    if (seconds >= VIDEO_MAX_SECONDS + 1) {
+      return `This video is ${length} long. Please trim it to ${VIDEO_MAX_SECONDS} seconds or less.`;
+    }
+  }
+  const mb = bytes / (1024 * 1024);
+  if (mb > VIDEO_MAX_MB) {
+    return `This video is ${Math.ceil(mb)} MB. The limit is ${VIDEO_MAX_MB} MB, so try a shorter clip or record in 720p.`;
+  }
+  return null;
+}
+
+async function uploadVideo(type: 'exterior' | 'interior', blob: Blob): Promise<string> {
   const { uploadUrl, publicUrl } = await getUploadUrl(type);
 
-  const response = await fetch(fileUri);
-  const blob = await response.blob();
-
-  await fetch(uploadUrl, {
+  const res = await fetch(uploadUrl, {
     method: 'PUT',
     body: blob,
     headers: { 'Content-Type': 'video/mp4' },
   });
+  if (!res.ok) throw new Error(`Upload failed (${res.status})`);
 
   return publicUrl;
 }
 
+/** Remounting the form is what clears it once a car has been published. */
 export default function SellScreen() {
+  const [formKey, setFormKey] = useState(0);
+  return <SellForm key={formKey} onPublished={() => setFormKey((k) => k + 1)} />;
+}
+
+function SellForm({ onPublished }: { onPublished: () => void }) {
+  const user = useAuthStore((s) => s.user);
+  const refreshUser = useAuthStore((s) => s.refreshUser);
+  // Monthly plans include their listings; everyone else pays per car
+  const planCoversListing = !!user && user.tier !== 'BASIC';
+  const [listingFee, setListingFee] = useState<number | null>(null);
+
+  useFocusEffect(useCallback(() => { refreshUser(); }, [refreshUser]));
+  useEffect(() => {
+    getPlans()
+      .then((plans: Plan[]) =>
+        setListingFee(plans.find((p) => p.billing === 'per_listing')?.priceNaira ?? null)
+      )
+      .catch(() => {});
+  }, []);
+
   const [step, setStep] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [submittingProvider, setSubmittingProvider] = useState<'paystack' | 'flutterwave' | 'plan' | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [videoError, setVideoError] = useState<string | null>(null);
   const [uploadingExterior, setUploadingExterior] = useState(false);
   const [uploadingInterior, setUploadingInterior] = useState(false);
 
@@ -63,29 +113,66 @@ export default function SellScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['videos'],
       quality: 0.7,
-      videoMaxDuration: 45,
+      videoMaxDuration: VIDEO_MAX_SECONDS,
     });
 
     if (result.canceled || !result.assets[0]) return;
 
-    const uri = result.assets[0].uri;
+    const asset = result.assets[0];
+    const uri = asset.uri;
     const setUploading = type === 'exterior' ? setUploadingExterior : setUploadingInterior;
     const setUri = type === 'exterior' ? setExteriorVideoUri : setInteriorVideoUri;
     const setPublicUrl = type === 'exterior' ? setExteriorPublicUrl : setInteriorPublicUrl;
 
+    setVideoError(null);
     setUploading(true);
-    setUri(uri);
     try {
-      const publicUrl = await uploadVideo(type, uri);
+      const blob = await (await fetch(uri)).blob();
+      const problem = videoProblem(asset, asset.fileSize ?? blob.size);
+      if (problem) {
+        setVideoError(problem);
+        return;
+      }
+      const publicUrl = await uploadVideo(type, blob);
+      setUri(asset.fileName ?? uri);
       setPublicUrl(publicUrl);
-      Alert.alert('Uploaded', `${type === 'exterior' ? 'Exterior' : 'Interior'} video uploaded successfully!`);
-    } catch (err) {
-      Alert.alert('Upload Failed', 'Could not upload video. Please try again.');
-      setUri('');
+    } catch {
+      setVideoError('Could not upload the video. Check your connection and try again.');
     } finally {
       setUploading(false);
     }
   };
+
+  // Back walks through the form first and only leaves it from step one.
+  // Applies to both the header arrow and Android's system back.
+  const navigation = useNavigation();
+  const inForm = step > 0;
+  const previousStep = useCallback(() => {
+    setVideoError(null);
+    setStep((s) => Math.max(0, s - 1));
+  }, []);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerLeft: () => (
+        <HeaderBack
+          onPress={inForm ? previousStep : undefined}
+          label={inForm ? 'Previous step' : 'Go back'}
+        />
+      ),
+    });
+  }, [navigation, inForm, previousStep]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!inForm) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        previousStep();
+        return true;
+      });
+      return () => sub.remove();
+    }, [inForm, previousStep])
+  );
 
   const nextStep = () => {
     if (step === 0) {
@@ -93,28 +180,39 @@ export default function SellScreen() {
       if (!make || !model || !year) { Alert.alert('Error', 'Please fill in make, model, and year'); return; }
     }
     if (step === 1 && !exteriorPublicUrl) {
-      Alert.alert('Error', 'Please upload an exterior video');
+      setVideoError('Please add an exterior video to continue.');
       return;
     }
     if (step === 2 && !interiorPublicUrl) {
-      Alert.alert('Error', 'Please upload an interior video');
+      setVideoError('Please add an interior video to continue.');
       return;
     }
+    setVideoError(null);
     setStep(step + 1);
   };
 
-  const handleSubmit = async (provider: 'paystack' | 'flutterwave') => {
+  const showError = (title: string, message: string) => {
+    setSubmitError(message);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.alert(`${title}: ${message}`);
+    } else {
+      Alert.alert(title, message);
+    }
+  };
+
+  const handleSubmit = async (provider: 'paystack' | 'flutterwave' | 'plan') => {
+    setSubmitError(null);
     if (!price || parseInt(price) < 100000) {
-      Alert.alert('Error', 'Enter a valid price (minimum ₦100,000)');
+      showError('Error', 'Enter a valid price (minimum ₦100,000)');
       return;
     }
     if (!state || !lga) {
-      Alert.alert('Error', 'Select the state and local government where the car is located');
+      showError('Error', 'Select the state and local government where the car is located');
       return;
     }
-    setLoading(true);
+    setSubmittingProvider(provider);
     try {
-      const listing = await createListing({
+      const { listing, requiresPayment } = await createListing({
         vin,
         make,
         model,
@@ -131,6 +229,18 @@ export default function SellScreen() {
         interiorVideoUrl: interiorPublicUrl,
       });
 
+      if (!requiresPayment) {
+        onPublished();
+        router.push('/my-cars');
+        return;
+      }
+      if (provider === 'plan') {
+        // The plan ran out while this form was open; show the payment options
+        await refreshUser();
+        setSubmitError('Your dealer plan has ended. Pay for this car below, or renew your plan in Profile.');
+        return;
+      }
+
       const paymentFn = provider === 'paystack' ? startPaystackPayment : startFlutterwavePayment;
       const payment = await paymentFn('BASIC', listing.id);
 
@@ -142,6 +252,7 @@ export default function SellScreen() {
       const data = err?.response?.data;
 
       if (data?.code === 'LISTING_LIMIT_REACHED') {
+        setSubmitError(data.error);
         Alert.alert(
           'Listing limit reached',
           data.error,
@@ -155,11 +266,36 @@ export default function SellScreen() {
         return;
       }
 
-      Alert.alert('Error', data?.error || 'Failed to create listing');
+      showError('Error', data?.error || err?.message || 'Failed to create listing');
     } finally {
-      setLoading(false);
+      setSubmittingProvider(null);
     }
   };
+
+  const feeText = listingFee === null ? '' : ` ₦${listingFee.toLocaleString()}`;
+
+  const videoTips = (
+    <View style={styles.tips}>
+      <View style={styles.tipRow}>
+        <Ionicons name="phone-landscape-outline" size={20} color={Colors.accent} />
+        <Text style={styles.tipText}>
+          Turn your phone sideways{step === 1 ? ' and keep the whole car in view' : ' and move slowly'}
+        </Text>
+      </View>
+      <View style={styles.tipRow}>
+        <Ionicons name="time-outline" size={20} color={Colors.accent} />
+        <Text style={styles.tipText}>
+          {VIDEO_MIN_SECONDS} to {VIDEO_MAX_SECONDS} seconds, up to {VIDEO_MAX_MB} MB
+        </Text>
+      </View>
+    </View>
+  );
+
+  const videoErrorBanner = videoError ? (
+    <View style={[styles.errorBanner, styles.videoError]}>
+      <Text style={styles.errorBannerText}>{videoError}</Text>
+    </View>
+  ) : null;
 
   return (
     <ScreenBackground>
@@ -220,7 +356,8 @@ export default function SellScreen() {
       {step === 1 && (
         <View>
           <Text style={styles.stepTitle}>Exterior & Engine Video</Text>
-          <Text style={styles.stepDesc}>Walk around the body, show tires, pop the hood while engine is idling (30s max, 720p).</Text>
+          <Text style={styles.stepDesc}>Walk around the body, show tires, pop the hood while engine is idling.</Text>
+          {videoTips}
           <TouchableOpacity style={styles.uploadBtn} onPress={() => pickAndUploadVideo('exterior')} disabled={uploadingExterior}>
             {uploadingExterior ? (
               <ActivityIndicator color={Colors.accent} />
@@ -233,6 +370,7 @@ export default function SellScreen() {
               </>
             )}
           </TouchableOpacity>
+          {videoErrorBanner}
           {exteriorVideoUri ? <Text style={styles.fileHint}>Selected: {exteriorVideoUri.split('/').pop()}</Text> : null}
         </View>
       )}
@@ -240,7 +378,8 @@ export default function SellScreen() {
       {step === 2 && (
         <View>
           <Text style={styles.stepTitle}>Interior & Dashboard Video</Text>
-          <Text style={styles.stepDesc}>Show odometer reading, infotainment, seat condition, and AC blowing (30s max, 720p).</Text>
+          <Text style={styles.stepDesc}>Show odometer reading, infotainment, seat condition, and AC blowing.</Text>
+          {videoTips}
           <TouchableOpacity style={styles.uploadBtn} onPress={() => pickAndUploadVideo('interior')} disabled={uploadingInterior}>
             {uploadingInterior ? (
               <ActivityIndicator color={Colors.accent} />
@@ -253,6 +392,7 @@ export default function SellScreen() {
               </>
             )}
           </TouchableOpacity>
+          {videoErrorBanner}
           {interiorVideoUri ? <Text style={styles.fileHint}>Selected: {interiorVideoUri.split('/').pop()}</Text> : null}
         </View>
       )}
@@ -306,20 +446,47 @@ export default function SellScreen() {
             </Text>
           </View>
 
-          <Text style={styles.label}>Payment Method</Text>
-          <View style={styles.payBtnRow}>
-            <GradientButton
-              label="Pay ₦500 with Paystack"
-              onPress={() => handleSubmit('paystack')}
-              loading={loading}
-            />
-            <GradientButton
-              label="Pay ₦500 with Flutterwave"
-              variant="gold"
-              onPress={() => handleSubmit('flutterwave')}
-              loading={loading}
-            />
-          </View>
+          {submitError ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorBannerText}>{submitError}</Text>
+            </View>
+          ) : null}
+
+          {planCoversListing ? (
+            <>
+              <Text style={styles.included}>
+                Included in your plan, nothing to pay.{' '}
+                {user.maxActiveListings == null
+                  ? 'You have unlimited cars.'
+                  : `${user.activeListings ?? 0} of ${user.maxActiveListings} slots used.`}
+              </Text>
+              <GradientButton
+                label="Publish car"
+                onPress={() => handleSubmit('plan')}
+                loading={submittingProvider === 'plan'}
+                disabled={submittingProvider !== null}
+              />
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>Payment Method</Text>
+              <View style={styles.payBtnRow}>
+                <GradientButton
+                  label={`Pay${feeText} with Paystack`}
+                  onPress={() => handleSubmit('paystack')}
+                  loading={submittingProvider === 'paystack'}
+                  disabled={submittingProvider !== null}
+                />
+                <GradientButton
+                  label={`Pay${feeText} with Flutterwave`}
+                  variant="gold"
+                  onPress={() => handleSubmit('flutterwave')}
+                  loading={submittingProvider === 'flutterwave'}
+                  disabled={submittingProvider !== null}
+                />
+              </View>
+            </>
+          )}
         </View>
       )}
 
@@ -328,7 +495,7 @@ export default function SellScreen() {
             <GradientButton
               label="Back"
               variant="outline"
-              onPress={() => setStep(step - 1)}
+              onPress={previousStep}
               style={styles.navBack}
             />
           )}
@@ -342,6 +509,11 @@ export default function SellScreen() {
 }
 
 const styles = StyleSheet.create({
+  tips: { gap: Spacing.sm, marginBottom: Spacing.md },
+  tipRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  tipText: { flex: 1, color: Colors.text, fontSize: FontSize.sm, fontWeight: '600' },
+  included: { color: Colors.accent, fontSize: FontSize.md, fontWeight: '600', marginBottom: Spacing.md },
+  videoError: { marginTop: Spacing.md },
   container: { flex: 1 },
   inner: { paddingHorizontal: Spacing.md, paddingTop: Spacing.md, paddingBottom: Spacing.xxl },
   heading: { fontSize: FontSize.xl, fontWeight: '800', color: Colors.text, marginBottom: Spacing.lg, letterSpacing: -0.4 },
@@ -415,6 +587,15 @@ const styles = StyleSheet.create({
   navBack: { flex: 1 },
   navNext: { flex: 2 },
   payBtnRow: { gap: Spacing.sm, marginTop: Spacing.sm },
+  errorBanner: {
+    backgroundColor: Colors.errorTint,
+    borderWidth: 1,
+    borderColor: Colors.error,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  errorBannerText: { color: Colors.error, fontSize: FontSize.sm, fontWeight: '600' },
   selectGap: { marginBottom: Spacing.md },
   hint: { color: Colors.textDim, fontSize: FontSize.xs, marginTop: Spacing.xs },
 });

@@ -1,21 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Alert, ScrollView, ActivityIndicator,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius,
 } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
+import GradientButton from '../../components/ui/GradientButton';
 import { useAuthStore } from '../../store/auth';
 import { startPaystackPayment } from '../../services/paystack';
 import { getPlans } from '../../services/api';
+import { CallAlertStatus, getCallAlertStatus, turnOnCallAlerts } from '../../services/callAlerts';
 import { Plan, AccountTier } from '../../types/car';
 
 export default function ProfileScreen() {
-  const { user, logout } = useAuthStore();
+  const { user, logout, refreshUser } = useAuthStore();
+  const [callAlerts, setCallAlerts] = useState<CallAlertStatus>('unsupported');
+  useFocusEffect(useCallback(() => {
+    refreshUser();
+    getCallAlertStatus().then(setCallAlerts).catch(() => {});
+  }, [refreshUser]));
   const [plans, setPlans] = useState<Plan[]>([]);
   const [upgrading, setUpgrading] = useState<AccountTier | null>(null);
 
@@ -103,7 +110,30 @@ export default function ProfileScreen() {
               </View>
             </>
           )}
+          {callAlerts !== 'unsupported' && (
+            <>
+              <View style={styles.divider} />
+              <TouchableOpacity
+                style={styles.row}
+                disabled={callAlerts === 'on'}
+                onPress={() => turnOnCallAlerts().then(setCallAlerts).catch(() => {})}
+                accessibilityRole="button"
+              >
+                <Text style={styles.rowLabel}>Call Alerts</Text>
+                <Text style={[styles.rowValue, callAlerts === 'off' && styles.rowValueFull]}>
+                  {callAlerts === 'on' ? 'On' : 'Off, tap to turn on'}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
+
+        <GradientButton
+          label="My Cars"
+          icon={<Ionicons name="car-sport" size={20} color={Colors.onAccent} />}
+          onPress={() => router.push('/my-cars')}
+          style={{ marginTop: Spacing.md }}
+        />
 
         <Text style={styles.sectionHeading}>Dealer plans</Text>
         {plans.length === 0 ? (

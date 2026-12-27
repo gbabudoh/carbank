@@ -70,8 +70,11 @@ export const DarkColors = {
 export const Gradients = {
   // Ambient page wash. Deliberately low-contrast — it should register as
   // depth, not as a visible gradient.
-  canvas: ['#FFFFFF', '#F3FAF7', '#E7F0F6'] as const,
-  canvasStops: [0, 0.52, 1] as const,
+  canvas: ['#D5EAE1', '#EDF5F2', '#F3F7F8'] as const,
+  canvasStops: [0, 0.3, 1] as const,
+
+  // Tab headers. Same emerald family as the sign-in backdrop.
+  header: ['#03251C', '#07523E', '#0B6B4F'] as const,
 
   // Primary CTA. Light-to-dark along the diagonal gives the fill shape.
   accent: ['#059669', '#047857', '#065F46'] as const,
@@ -79,13 +82,10 @@ export const Gradients = {
 
   gold: ['#FBBF24', '#F59E0B', '#D97706'] as const,
 
-  // Corner bloom that tints the canvas without a hard edge.
-  bloom: ['rgba(4,120,87,0.15)', 'rgba(4,120,87,0.04)', 'rgba(4,120,87,0)'] as const,
-  bloomWarm: ['rgba(245,158,11,0.12)', 'rgba(245,158,11,0)'] as const,
-
-  // Dissolves artwork back into the canvas.
-  fade: ['rgba(231,240,246,0)', 'rgba(236,243,248,0.8)', '#ECF3F8'] as const,
-  fadeStops: [0, 0.58, 1] as const,
+  // Sign-in / register backdrop. Brightest at mid-height, behind the hero car.
+  auth: ['#03251C', '#07523E', '#043528', '#021A14'] as const,
+  authStops: [0, 0.36, 0.68, 1] as const,
+  authSheen: ['rgba(110,231,183,0.20)', 'rgba(110,231,183,0.05)', 'rgba(110,231,183,0)'] as const,
 
   // Translucent card fill, so the canvas shows faintly through.
   glass: ['rgba(255,255,255,0.94)', 'rgba(255,255,255,0.74)'] as const,

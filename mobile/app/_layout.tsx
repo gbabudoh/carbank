@@ -1,12 +1,15 @@
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Colors } from '../constants/theme';
+import { Colors, Gradients } from '../constants/theme';
 import { useAuthStore } from '../store/auth';
+import { useCallAlerts } from '../services/callAlerts';
+import IncomingCall from '../components/call/IncomingCall';
 import HeaderBack from '../components/ui/HeaderBack';
 
 export default function RootLayout() {
-  const loadUser = useAuthStore((s) => s.loadUser);
+  const { user, loadUser, refreshUser } = useAuthStore();
+  useCallAlerts(user, refreshUser);
 
   useEffect(() => {
     loadUser();
@@ -14,14 +17,13 @@ export default function RootLayout() {
 
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <Stack
         screenOptions={{
-          // Matches the canvas gradient's first stop so headers blend
-          // into the page rather than banding against it.
-          headerStyle: { backgroundColor: '#FFFFFF' },
-          headerTitleStyle: { fontWeight: '700', color: Colors.text },
-          headerTintColor: Colors.accent,
+          // Solid midpoint of the tab header gradient, so pushed screens match
+          headerStyle: { backgroundColor: Gradients.header[1] },
+          headerTitleStyle: { fontWeight: '700', color: Colors.onAccent },
+          headerTintColor: Colors.onAccent,
           contentStyle: { backgroundColor: Colors.background },
           headerShadowVisible: false,
         }}
@@ -38,6 +40,14 @@ export default function RootLayout() {
           }}
         />
         <Stack.Screen
+          name="dealer/[id]"
+          options={{ title: 'Dealer Catalogue', headerLeft: () => <HeaderBack /> }}
+        />
+        <Stack.Screen
+          name="my-cars"
+          options={{ title: 'My Cars', headerLeft: () => <HeaderBack fallback="/(tabs)/profile" /> }}
+        />
+        <Stack.Screen
           name="call/[roomId]"
           options={{ title: 'Video Call', presentation: 'fullScreenModal', headerShown: false }}
         />
@@ -50,6 +60,7 @@ export default function RootLayout() {
           }}
         />
       </Stack>
+      <IncomingCall />
     </>
   );
 }

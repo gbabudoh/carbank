@@ -4,6 +4,7 @@ import cors from 'cors';
 import routes from './routes';
 import { ensureBucket } from './services/mediaProcessor';
 import { prisma } from './config/db';
+import { startCallTimekeeper } from './services/callLifecycle';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -36,6 +37,8 @@ async function start() {
   } catch (err) {
     console.warn('S3 bucket init warning:', err);
   }
+
+  startCallTimekeeper();
 
   app.listen(PORT, () => {
     console.log(`CarBank API running on port ${PORT}`);

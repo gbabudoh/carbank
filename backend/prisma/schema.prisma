@@ -37,7 +37,18 @@ model User {
   listings         CarListing[]
   sentMessages     MessageDrop[] @relation("SentMessages")
   receivedMessages MessageDrop[] @relation("ReceivedMessages")
+  pushDevices      PushDevice[]
   createdAt        DateTime      @default(now())
+}
+
+/// A phone to ring when its owner gets a call. `token` is Expo's address for it.
+model PushDevice {
+  token     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model CarListing {

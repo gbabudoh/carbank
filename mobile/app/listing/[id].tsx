@@ -10,13 +10,12 @@ import {
   Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius,
 } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
-import { formatLocation } from '../../constants/nigeria';
+import VideoPlaceholder from '../../components/video/VideoPlaceholder';
+import { VIDEO_ASPECT } from '../../constants/video';
+import SellerBadge from '../../components/ui/SellerBadge';
+import { formatLocation, formatPrice } from '../../constants/nigeria';
 import { getListing, sendMessage } from '../../services/api';
 import { CarListing, CONDITION_LABELS } from '../../types/car';
-
-function formatPrice(naira: string) {
-  return '₦' + Number(naira).toLocaleString();
-}
 
 function initials(name: string) {
   return name
@@ -108,7 +107,9 @@ export default function ListingDetail() {
             key={activeVideo}
             source={{ uri: videoUrl }}
             style={StyleSheet.absoluteFill}
-            resizeMode={ResizeMode.COVER}
+            // Web sizes the inner <video> to its own pixels without this
+            videoStyle={styles.videoFill}
+            resizeMode={ResizeMode.CONTAIN}
             useNativeControls
             isLooping
             onLoad={() => {
@@ -118,18 +119,7 @@ export default function ListingDetail() {
             onError={() => setVideoFailed(true)}
           />
 
-          {!videoReady && (
-            <View style={styles.videoOverlay} pointerEvents="none">
-              {videoFailed ? (
-                <>
-                  <Ionicons name="videocam-off-outline" size={34} color={Colors.textDim} />
-                  <Text style={styles.videoOverlayText}>Video unavailable</Text>
-                </>
-              ) : (
-                <ActivityIndicator color={Colors.accent} />
-              )}
-            </View>
-          )}
+          {!videoReady && <VideoPlaceholder failed={videoFailed} />}
         </View>
 
         <View style={styles.segment}>
@@ -163,8 +153,8 @@ export default function ListingDetail() {
 
         <View style={styles.badgeRow}>
           <View style={[styles.badge, { backgroundColor: Colors.accentTint }]}>
-            <Ionicons name="shield-checkmark" size={13} color={Colors.accent} />
-            <Text style={[styles.badgeText, { color: Colors.accent }]}>VIN Verified</Text>
+            <Ionicons name="document-text" size={13} color={Colors.accent} />
+            <Text style={[styles.badgeText, { color: Colors.accent }]}>VIN Provided</Text>
           </View>
           <View style={[styles.badge, { backgroundColor: Colors.goldTint }]}>
             <Text style={[styles.badgeText, { color: Colors.goldText }]}>
@@ -199,7 +189,12 @@ export default function ListingDetail() {
         </View>
 
         <Text style={styles.sectionHeading}>Seller</Text>
-        <View style={styles.sellerCard}>
+        <TouchableOpacity
+          style={styles.sellerCard}
+          disabled={listing.seller.tier === 'BASIC'}
+          activeOpacity={0.8}
+          onPress={() => router.push(`/dealer/${listing.seller.id}`)}
+        >
           <LinearGradient
             colors={Gradients.accent}
             start={{ x: 0, y: 0 }}
@@ -212,17 +207,16 @@ export default function ListingDetail() {
           <View style={styles.sellerInfo}>
             <View style={styles.sellerNameRow}>
               <Text style={styles.sellerName}>{listing.seller.fullName}</Text>
-              {listing.seller.tier !== 'BASIC' && (
-                <View style={styles.proBadge}>
-                  <Text style={styles.proBadgeText}>{listing.seller.tier}</Text>
-                </View>
-              )}
+              <SellerBadge tier={listing.seller.tier} />
             </View>
             <Text style={styles.sellerMeta}>
               {listing.seller.state} · {((listing.seller.responseRate ?? 1) * 100).toFixed(0)}% response rate
             </Text>
+            {listing.seller.tier !== 'BASIC' && (
+              <Text style={styles.allCars}>See all cars from this dealer</Text>
+            )}
           </View>
-        </View>
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={[styles.callBtn, Elevation.accent]}
@@ -270,23 +264,16 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorText: { color: Colors.error, fontSize: FontSize.lg, fontWeight: '600' },
 
+  videoFill: { width: '100%', height: '100%' },
   videoFrame: {
     width: '100%',
-    aspectRatio: 16 / 9,
+    aspectRatio: VIDEO_ASPECT,
     marginTop: Spacing.md,
     borderRadius: BorderRadius.xl,
     overflow: 'hidden',
     backgroundColor: '#0B0F17',
     ...Elevation.md,
   },
-  videoOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.surfaceSunken,
-  },
-  videoOverlayText: { color: Colors.textDim, fontSize: FontSize.sm, fontWeight: '600' },
 
   segment: {
     flexDirection: 'row',
@@ -377,15 +364,9 @@ const styles = StyleSheet.create({
   sellerInitials: { color: Colors.onAccent, fontWeight: '800', fontSize: FontSize.md },
   sellerInfo: { flex: 1 },
   sellerNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  sellerName: { color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },
+  sellerName: { flexShrink: 1, color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },
+  allCars: { color: Colors.accent, fontSize: FontSize.sm, fontWeight: '700', marginTop: 6 },
   sellerMeta: { color: Colors.textMuted, fontSize: FontSize.sm, marginTop: 2 },
-  proBadge: {
-    backgroundColor: Colors.gold,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.sm,
-  },
-  proBadgeText: { color: Colors.text, fontWeight: '800', fontSize: 10 },
 
   callBtn: { marginTop: Spacing.lg, borderRadius: BorderRadius.md, overflow: 'hidden' },
   callBtnFill: {

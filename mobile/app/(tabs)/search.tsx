@@ -5,17 +5,14 @@ import {
 import { router } from 'expo-router';
 import { Colors, Elevation, Spacing, FontSize, BorderRadius } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
+import SellerBadge from '../../components/ui/SellerBadge';
 import GradientButton from '../../components/ui/GradientButton';
 import { searchListings } from '../../services/api';
 import { CarListing, CONDITION_LABELS } from '../../types/car';
-import { NIGERIAN_STATES, lgasFor, formatLocation } from '../../constants/nigeria';
+import { NIGERIAN_STATES, lgasFor, formatLocation, formatPrice } from '../../constants/nigeria';
 import SelectField from '../../components/ui/SelectField';
 
 const CONDITIONS = ['FOREIGN_USED', 'NIGERIAN_USED', 'BRAND_NEW'] as const;
-
-function formatPrice(naira: string) {
-  return '₦' + Number(naira).toLocaleString();
-}
 
 export default function SearchScreen() {
   const [state, setState] = useState('');
@@ -119,9 +116,13 @@ export default function SearchScreen() {
                   {formatLocation(item.state, item.lga, item.area, { short: true })} ·{' '}
                   {item.mileageKm.toLocaleString()} km
                 </Text>
-                <View style={styles.resultTag}>
-                  <Text style={styles.resultTagText}>{CONDITION_LABELS[item.condition]}</Text>
+                <View style={styles.resultTags}>
+                  <View style={styles.resultTag}>
+                    <Text style={styles.resultTagText}>{CONDITION_LABELS[item.condition]}</Text>
+                  </View>
+                  <SellerBadge tier={item.seller.tier} />
                 </View>
+                <Text style={styles.resultSeller} numberOfLines={1}>{item.seller.fullName}</Text>
               </View>
               <Text style={styles.resultPrice}>{formatPrice(item.priceNaira)}</Text>
             </TouchableOpacity>
@@ -137,9 +138,9 @@ const styles = StyleSheet.create({
   heading: { fontSize: FontSize.xl, fontWeight: '800', color: Colors.text, marginBottom: Spacing.md, letterSpacing: -0.4 },
   results: { marginTop: Spacing.md },
   resultLeft: { flex: 1, marginRight: Spacing.sm },
+  resultTags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
   resultTag: {
     alignSelf: 'flex-start',
-    marginTop: 6,
     backgroundColor: Colors.accentTint,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 3,
@@ -185,5 +186,6 @@ const styles = StyleSheet.create({
   },
   resultTitle: { color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },
   resultMeta: { color: Colors.textMuted, fontSize: FontSize.sm, marginTop: 2 },
+  resultSeller: { color: Colors.text, fontSize: FontSize.sm, fontWeight: '600', marginTop: 6 },
   resultPrice: { color: Colors.accent, fontSize: FontSize.lg, fontWeight: '800' },
 });

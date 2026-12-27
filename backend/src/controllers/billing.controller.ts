@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { prisma } from '../config/db';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { TIERS, isTier, naira, Tier } from '../config/tiers';
+import { providerRequest, settlePayment } from '../services/payments';
 
 /** Rejects unknown plan names so a client cannot invent a cheap tier. */
 function resolvePlan(plan: unknown): Tier {
@@ -29,12 +30,54 @@ router.get('/plans', (_req, res) => {
 
 router.post('/paystack/initialize', authenticate, async (req: AuthRequest, res: Response) => {
   try {
+    const secretKey = process.env.PAYSTACK_SECRET_KEY;
+    if (!secretKey) {
+      res.status(500).json({ error: 'Paystack is not configured on the server' });
+      return;
+    }
+
     const { listingId } = req.body;
     const plan = resolvePlan(req.body.plan);
     const amount = TIERS[plan].priceKobo;
 
-    const reference = `carbank-ps-${crypto.randomUUID()}`;
     const user = await prisma.user.findUnique({ where: { id: req.userId! } });
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const reference = `carbank-ps-${crypto.randomUUID()}`;
+    const callbackUrl =
+      typeof req.body.callbackUrl === 'string' && req.body.callbackUrl.length > 0
+        ? req.body.callbackUrl
+        : 'carbank://payment-callback';
+
+    const psRes = await fetch('https://api.paystack.co/transaction/initialize', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        email: user.email,
+        amount,
+        reference,
+        callback_url: callbackUrl,
+      }),
+    });
+    const psData = (await psRes.json()) as {
+      status?: boolean;
+      message?: string;
+      data?: { authorization_url?: string };
+    };
+
+    if (!psRes.ok || !psData.status || !psData.data?.authorization_url) {
+      console.error('Paystack initialize error:', psData);
+      res.status(502).json({
+        error: psData.message || 'Failed to initialize Paystack checkout',
+      });
+      return;
+    }
 
     await prisma.payment.create({
       data: {
@@ -51,9 +94,8 @@ router.post('/paystack/initialize', authenticate, async (req: AuthRequest, res: 
       reference,
       plan,
       amount,
-      email: user?.email,
-      publicKey: process.env.PAYSTACK_SECRET_KEY!.replace('sk_', 'pk_'),
-      authorizationUrl: `https://checkout.paystack.com/${reference}`,
+      email: user.email,
+      authorizationUrl: psData.data.authorization_url,
     });
   } catch (err) {
     console.error(err);
@@ -61,58 +103,98 @@ router.post('/paystack/initialize', authenticate, async (req: AuthRequest, res: 
   }
 });
 
-router.post('/paystack-webhook', async (req: Request, res: Response) => {
-  const hash = crypto
-    .createHmac('sha512', process.env.PAYSTACK_SECRET_KEY!)
-    .update(typeof req.body === 'string' ? req.body : JSON.stringify(req.body))
-    .digest('hex');
+/** Webhook bodies arrive as raw bytes, because signatures cover the exact bytes. */
+function readWebhook(req: Request): { raw: Buffer; body: any } | null {
+  if (!Buffer.isBuffer(req.body)) return null;
+  try {
+    return { raw: req.body, body: JSON.parse(req.body.toString('utf8')) };
+  } catch {
+    return null;
+  }
+}
 
-  if (hash !== req.headers['x-paystack-signature']) {
+function sameSecret(received: unknown, expected: string): boolean {
+  const a = Buffer.from(typeof received === 'string' ? received : '');
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** An error reply makes the provider send the webhook again later. */
+async function settleFromWebhook(reference: unknown, res: Response) {
+  try {
+    if (typeof reference === 'string') await settlePayment(reference);
+    res.status(200).send('OK');
+  } catch (err) {
+    console.error('Webhook could not be settled:', err);
+    res.status(500).json({ error: 'Try again later' });
+  }
+}
+
+router.post('/paystack-webhook', async (req: Request, res: Response) => {
+  const hook = readWebhook(req);
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const expected =
+    hook && secret ? crypto.createHmac('sha512', secret).update(hook.raw).digest('hex') : null;
+
+  if (!hook || !expected || !sameSecret(req.headers['x-paystack-signature'], expected)) {
     res.status(401).json({ error: 'Invalid signature' });
     return;
   }
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-  const { event, data } = body;
-
-  if (event === 'charge.success') {
-    await handlePaymentSuccess(data.reference);
-  }
-
-  res.status(200).send('OK');
+  await settleFromWebhook(
+    hook.body?.event === 'charge.success' ? hook.body.data?.reference : null,
+    res
+  );
 });
 
 // ============== FLUTTERWAVE ==============
 
 router.post('/flutterwave/initialize', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { listingId } = req.body;
-    const plan = resolvePlan(req.body.plan);
-    // Flutterwave bills in naira, not kobo
-    const amount = naira(TIERS[plan].priceKobo);
+    const secretKey = process.env.FLW_SECRET_KEY;
+    if (!secretKey) {
+      res.status(500).json({ error: 'Flutterwave is not configured on the server' });
+      return;
+    }
 
-    const txRef = `carbank-flw-${crypto.randomUUID()}`;
+    const { listingId, callbackUrl } = req.body;
+    const plan = resolvePlan(req.body.plan);
+    const amountKobo = TIERS[plan].priceKobo;
+
     const user = await prisma.user.findUnique({ where: { id: req.userId! } });
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    // Created here rather than in the app, so the buyer cannot edit the amount
+    const txRef = `carbank-flw-${crypto.randomUUID()}`;
+    const checkout = await providerRequest('https://api.flutterwave.com/v3/payments', secretKey, {
+      tx_ref: txRef,
+      // Flutterwave bills in naira, not kobo
+      amount: naira(amountKobo),
+      currency: 'NGN',
+      redirect_url: callbackUrl || 'carbank://payment-callback',
+      customer: { email: user.email, name: user.fullName },
+      customizations: { title: 'CarBank', description: `CarBank ${TIERS[plan].label} plan` },
+    });
+    if (checkout?.status !== 'success' || !checkout.data?.link) {
+      console.error('Flutterwave initialize error:', checkout?.message);
+      res.status(502).json({ error: 'Could not start the Flutterwave checkout' });
+      return;
+    }
 
     await prisma.payment.create({
-      data: {
-        userId: req.userId!,
-        paystackRef: txRef,
-        amount: TIERS[plan].priceKobo,
-        plan,
-        listingId,
-      },
+      data: { userId: user.id, paystackRef: txRef, amount: amountKobo, plan, listingId },
     });
 
     res.json({
       provider: 'flutterwave',
-      txRef,
+      reference: txRef,
       plan,
-      amount,
-      currency: 'NGN',
-      email: user?.email,
-      publicKey: process.env.FLW_PUBLIC_KEY,
-      redirectUrl: 'carbank://payment-callback',
+      amount: amountKobo,
+      email: user.email,
+      authorizationUrl: checkout.data.link,
     });
   } catch (err) {
     console.error(err);
@@ -121,120 +203,39 @@ router.post('/flutterwave/initialize', authenticate, async (req: AuthRequest, re
 });
 
 router.post('/flutterwave-webhook', async (req: Request, res: Response) => {
+  const hook = readWebhook(req);
   const secretHash = process.env.FLW_WEBHOOK_SECRET;
-  if (secretHash && req.headers['verif-hash'] !== secretHash) {
+  if (!hook || (secretHash && !sameSecret(req.headers['verif-hash'], secretHash))) {
     res.status(401).json({ error: 'Invalid signature' });
     return;
   }
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-
-  if (body.event === 'charge.completed' && body.data?.status === 'successful') {
-    const txRef = body.data.tx_ref;
-    await handlePaymentSuccess(txRef);
-  }
-
-  res.status(200).send('OK');
+  // Safe even without a secret hash: the message only says which payment to
+  // look up, and Flutterwave itself is then asked whether it was paid
+  await settleFromWebhook(
+    hook.body?.event === 'charge.completed' ? hook.body.data?.tx_ref : null,
+    res
+  );
 });
 
 // ============== VERIFY (called from mobile after redirect) ==============
 
 router.post('/verify', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { reference } = req.body;
-
-    const payment = await prisma.payment.findUnique({
-      where: { paystackRef: reference },
+    const reference = String(req.body.reference ?? '');
+    const payment = await prisma.payment.findFirst({
+      where: { paystackRef: reference, userId: req.userId! },
+      select: { id: true },
     });
-
     if (!payment) {
       res.status(404).json({ error: 'Payment not found' });
       return;
     }
-
-    if (payment.status === 'success') {
-      res.json({ status: 'success', payment });
-      return;
-    }
-
-    // Try verifying with Paystack
-    if (reference.startsWith('carbank-ps-')) {
-      const response = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
-        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
-      });
-      const result = await response.json() as any;
-
-      if (result.data?.status === 'success') {
-        await handlePaymentSuccess(reference);
-        res.json({ status: 'success' });
-        return;
-      }
-    }
-
-    // Try verifying with Flutterwave
-    if (reference.startsWith('carbank-flw-')) {
-      const response = await fetch(`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${reference}`, {
-        headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}` },
-      });
-      const result = await response.json() as any;
-
-      if (result.data?.status === 'successful') {
-        await handlePaymentSuccess(reference);
-        res.json({ status: 'success' });
-        return;
-      }
-    }
-
-    res.json({ status: payment.status });
+    res.json({ status: await settlePayment(reference) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
   }
 });
-
-// ============== SHARED LOGIC ==============
-
-async function handlePaymentSuccess(reference: string) {
-  const payment = await prisma.payment.findUnique({
-    where: { paystackRef: reference },
-  });
-
-  if (!payment || payment.status === 'success') return;
-
-  await prisma.payment.update({
-    where: { id: payment.id },
-    data: { status: 'success' },
-  });
-
-  if (payment.listingId) {
-    await prisma.carListing.update({
-      where: { id: payment.listingId },
-      data: { isActive: true },
-    });
-  }
-
-  // Any monthly plan grants its tier; BASIC is per-listing and grants none.
-  if (payment.plan !== 'BASIC' && isTier(payment.plan)) {
-    const user = await prisma.user.findUnique({
-      where: { id: payment.userId },
-      select: { proExpiresAt: true },
-    });
-
-    // Extend from the existing expiry when it is still in the future, so
-    // renewing early adds a month rather than discarding the remainder.
-    const base =
-      user?.proExpiresAt && user.proExpiresAt.getTime() > Date.now()
-        ? user.proExpiresAt.getTime()
-        : Date.now();
-
-    await prisma.user.update({
-      where: { id: payment.userId },
-      data: {
-        tier: payment.plan,
-        proExpiresAt: new Date(base + 30 * 24 * 60 * 60 * 1000),
-      },
-    });
-  }
-}
 
 export default router;

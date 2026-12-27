@@ -36,7 +36,6 @@ export interface CarListing {
     responseRate: number;
     state: string;
   };
-  vinHash: string;
   make: string;
   model: string;
   year: number;
@@ -55,6 +54,11 @@ export interface CarListing {
   createdAt: string;
   score?: number;
 }
+
+/** One of the signed-in seller's own cars. */
+export type OwnListing = Omit<CarListing, 'seller'> & {
+  status: 'live' | 'expired' | 'sold' | 'unpaid';
+};
 
 export interface MessageDrop {
   id: string;

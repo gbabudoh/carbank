@@ -85,3 +85,7 @@ export function formatLocation(
   if (opts.short) return area || lga || state;
   return [area, lga, state].filter(Boolean).join(', ');
 }
+
+export function formatPrice(naira: string) {
+  return '₦' + Number(naira).toLocaleString();
+}

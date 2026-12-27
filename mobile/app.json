@@ -15,17 +15,20 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.carbank.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "CarBank needs camera access to record car videos",
+        "NSCameraUsageDescription": "CarBank needs camera access for video calls and to record car videos",
         "NSMicrophoneUsageDescription": "CarBank needs microphone for video calls and car audio"
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0B0F17"
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-foreground.png",
+        "backgroundImage": "./assets/icon-background.png",
+        "backgroundColor": "#047857"
       },
       "package": "com.carbank.app",
       "permissions": ["CAMERA", "RECORD_AUDIO"]
     },
-    "plugins": ["expo-router", "expo-camera", "expo-av", "expo-secure-store", "expo-image-picker"]
+    "plugins": ["expo-router", "expo-camera", "expo-av", "expo-secure-store", "expo-image-picker", "@livekit/react-native-expo-plugin", "@config-plugins/react-native-webrtc", ["expo-notifications", { "icon": "./assets/icon-alert.png", "color": "#047857", "sounds": ["./assets/sounds/call_ring.wav"] }]]
   }
 }

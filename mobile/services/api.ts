@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { getItem, setItem } from './storage';
 import { API_URL } from '../constants/config';
+import { CarListing, OwnListing } from '../types/car';
 
 const api = axios.create({ baseURL: API_URL, timeout: 15000 });
 
@@ -54,7 +55,26 @@ export async function getListing(id: string) {
 
 export async function createListing(data: any) {
   const res = await api.post('/listings', data);
-  return res.data.listing;
+  return res.data as { listing: CarListing; requiresPayment: boolean };
+}
+
+export async function getMyListings(page: number) {
+  const res = await api.get('/listings/mine', { params: { page } });
+  return res.data as { listings: OwnListing[]; total: number; hasMore: boolean };
+}
+
+export async function markSold(id: string) {
+  await api.post(`/listings/${id}/sold`);
+}
+
+export async function getDealerCatalogue(dealerId: string, page: number) {
+  const res = await api.get(`/listings/dealer/${dealerId}`, { params: { page } });
+  return res.data as {
+    dealer: CarListing['seller'] & { lga?: string };
+    listings: CarListing[];
+    total: number;
+    hasMore: boolean;
+  };
 }
 
 export async function searchListings(params: Record<string, string>) {
@@ -69,19 +89,54 @@ export async function getUploadUrl(type: 'exterior' | 'interior') {
 
 // ============== CALLS ==============
 
-export async function initiateCall(listingId: string) {
+export interface CallSession {
+  callId: string;
+  token: string;
+  livekitUrl: string;
+  otherName: string;
+  status: 'ringing' | 'active' | 'ended';
+  secondsLeft: number;
+}
+
+export interface IncomingCallInfo {
+  id: string;
+  callerName: string;
+  listing: { id: string; year: number; make: string; model: string };
+}
+
+export async function initiateCall(listingId: string): Promise<CallSession> {
   const res = await api.post('/calls/initiate', { listingId });
   return res.data;
 }
 
-export async function joinCall(roomName: string) {
-  const res = await api.get(`/calls/join/${roomName}`);
+export async function answerCall(callId: string): Promise<CallSession> {
+  const res = await api.post(`/calls/answer/${callId}`);
+  return res.data;
+}
+
+export async function getIncomingCall(): Promise<IncomingCallInfo | null> {
+  const res = await api.get('/calls/incoming');
+  return res.data.call;
+}
+
+export async function getCallStatus(
+  callId: string
+): Promise<Pick<CallSession, 'status' | 'secondsLeft'> & { answered: boolean }> {
+  const res = await api.get(`/calls/status/${callId}`);
   return res.data;
 }
 
 export async function endCall(callId: string) {
   const res = await api.post(`/calls/end/${callId}`);
   return res.data;
+}
+
+export async function registerPushDevice(token: string) {
+  await api.post('/calls/device', { token });
+}
+
+export async function removePushDevice(token: string) {
+  await api.post('/calls/device/remove', { token });
 }
 
 // ============== MESSAGES ==============
@@ -112,13 +167,13 @@ export async function getPlans() {
   return res.data.plans;
 }
 
-export async function initPaystack(plan: string, listingId?: string) {
-  const res = await api.post('/billing/paystack/initialize', { plan, listingId });
+export async function initPaystack(plan: string, listingId?: string, callbackUrl?: string) {
+  const res = await api.post('/billing/paystack/initialize', { plan, listingId, callbackUrl });
   return res.data;
 }
 
-export async function initFlutterwave(plan: string, listingId?: string) {
-  const res = await api.post('/billing/flutterwave/initialize', { plan, listingId });
+export async function initFlutterwave(plan: string, listingId?: string, callbackUrl?: string) {
+  const res = await api.post('/billing/flutterwave/initialize', { plan, listingId, callbackUrl });
   return res.data;
 }
 

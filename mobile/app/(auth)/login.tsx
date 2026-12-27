@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform,
+  ScrollView, Image, useWindowDimensions,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Colors, Spacing, FontSize, BorderRadius } from '../../constants/theme';
@@ -8,10 +9,15 @@ import { login } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import AuthBackground from '../../components/ui/AuthBackground';
 
+const HERO_CAR = require('../../assets/images/cars/auth_hero_car.png');
+const HERO_RATIO = 1200 / 440;
+
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const heroWidth = Math.min(width * 0.94, 460);
   const setUser = useAuthStore((s) => s.setUser);
 
   const handleLogin = async () => {
@@ -37,9 +43,19 @@ export default function LoginScreen() {
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.inner}>
+        <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
           <Text style={styles.logo}>CarBank</Text>
           <Text style={styles.subtitle}>Buy & sell cars with video trust</Text>
+
+          {/* Dropped on short windows so the form keeps the space */}
+          {height >= 600 && (
+            <Image
+              source={HERO_CAR}
+              style={[styles.hero, { width: heroWidth, height: heroWidth / HERO_RATIO }]}
+              resizeMode="contain"
+              accessible={false}
+            />
+          )}
 
           <View style={styles.card}>
             <TextInput
@@ -66,9 +82,9 @@ export default function LoginScreen() {
           </View>
 
           <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-            <Text style={styles.link}>Don't have an account? Register</Text>
+            <Text style={styles.link}>Don't have an account? <Text style={styles.linkStrong}>Register</Text></Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </AuthBackground>
   );
@@ -76,29 +92,33 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  inner: { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.lg },
+  inner: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xxl,
+  },
   logo: {
     fontSize: FontSize.hero,
     fontWeight: '800',
-    color: Colors.accent,
+    color: Colors.onAccent,
     textAlign: 'center',
     marginBottom: Spacing.xs,
     letterSpacing: -0.5,
   },
   subtitle: {
     fontSize: FontSize.md,
-    color: Colors.textMuted,
+    color: 'rgba(255,255,255,0.78)',
     textAlign: 'center',
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.lg,
   },
+  hero: { alignSelf: 'center', marginBottom: Spacing.md },
   card: {
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    backgroundColor: Colors.surface,
     borderRadius: BorderRadius.xl,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
     padding: Spacing.lg,
     shadowColor: '#0F172A',
-    shadowOpacity: 0.07,
+    shadowOpacity: 0.3,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
     elevation: 3,
@@ -127,5 +147,6 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   buttonText: { color: '#FFFFFF', fontSize: FontSize.lg, fontWeight: '700' },
-  link: { color: Colors.accent, textAlign: 'center', marginTop: Spacing.lg, fontSize: FontSize.md },
+  link: { color: 'rgba(255,255,255,0.78)', textAlign: 'center', marginTop: Spacing.lg, fontSize: FontSize.md },
+  linkStrong: { color: Colors.onAccent, fontWeight: '700' },
 });

@@ -1,10 +1,33 @@
+import { StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
+import { Colors, FontSize, Gradients, Spacing } from '../../constants/theme';
+import HeaderBack from '../../components/ui/HeaderBack';
+import { useAuthStore } from '../../store/auth';
+
+function FeedTitle() {
+  const user = useAuthStore((s) => s.user);
+  const place = [user?.lga, user?.state].filter(Boolean).join(', ');
+
+  return (
+    <View>
+      <Text style={styles.brand}>CarBank</Text>
+      {!!place && (
+        <View style={styles.placeRow}>
+          <Ionicons name="location" size={12} color="#6EE7B7" />
+          <Text style={styles.place} numberOfLines={1}>{place}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   return (
     <Tabs
+      // Back returns to the tab you came from, not always the feed
+      backBehavior="history"
       screenOptions={{
         tabBarStyle: {
           backgroundColor: Colors.surface,
@@ -15,11 +38,19 @@ export default function TabsLayout() {
         tabBarActiveTintColor: Colors.accent,
         tabBarInactiveTintColor: Colors.textDim,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-        // Matches the canvas gradient's first stop so the header melts
-        // into the page instead of banding against it.
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '700', color: Colors.text },
-        headerTintColor: Colors.text,
+        headerBackground: () => (
+          <LinearGradient
+            colors={Gradients.header}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        ),
+        headerLeft: () => <HeaderBack />,
+        headerLeftContainerStyle: { paddingLeft: Spacing.sm },
+        headerTitleAlign: 'left',
+        headerTitleStyle: { fontWeight: '700', color: Colors.onAccent },
+        headerTintColor: Colors.onAccent,
         headerShadowVisible: false,
       }}
     >
@@ -27,6 +58,10 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Browse',
+          // Home screen: there is nothing to go back to
+          headerLeft: undefined,
+          headerLeftContainerStyle: undefined,
+          headerTitle: () => <FeedTitle />,
           tabBarLabel: 'Feed',
           tabBarIcon: ({ color, size }) => <Ionicons name="play-circle" size={size} color={color} />,
         }}
@@ -62,3 +97,9 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  brand: { color: Colors.onAccent, fontSize: FontSize.xl, fontWeight: '800', letterSpacing: -0.5 },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  place: { color: 'rgba(255,255,255,0.82)', fontSize: FontSize.sm },
+});

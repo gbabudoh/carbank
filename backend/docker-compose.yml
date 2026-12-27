@@ -1,0 +1,17 @@
+name: carbank
+services:
+  api:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3000
+    ports:
+      # Private to the server. The public reaches it through nginx, over https.
+      - "127.0.0.1:4100:3000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

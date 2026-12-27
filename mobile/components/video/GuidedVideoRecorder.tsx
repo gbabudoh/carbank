@@ -9,6 +9,7 @@ import {
   FontSize,
   BorderRadius,
 } from '../../constants/theme';
+import { VIDEO_MAX_SECONDS } from '../../constants/video';
 
 let CameraView: any = View;
 let useCameraPermissions: any = () => [{ granted: false }, () => {}];
@@ -52,7 +53,7 @@ export default function GuidedVideoRecorder({ type, onRecorded }: Props) {
       timerRef.current = setInterval(() => {
         setSeconds((s) => {
           const next = s + 1;
-          if (next >= 30) stopRecording();
+          if (next >= VIDEO_MAX_SECONDS) stopRecording();
           if (next % 8 === 0) setPromptIndex((i) => Math.min(i + 1, PROMPTS[type].length - 1));
           return next;
         });
@@ -66,7 +67,7 @@ export default function GuidedVideoRecorder({ type, onRecorded }: Props) {
     setSeconds(0);
     setPromptIndex(0);
     try {
-      const video = await cameraRef.current?.recordAsync({ maxDuration: 30 });
+      const video = await cameraRef.current?.recordAsync({ maxDuration: VIDEO_MAX_SECONDS });
       if (video?.uri) onRecorded(video.uri);
     } catch {}
   };
@@ -99,7 +100,7 @@ export default function GuidedVideoRecorder({ type, onRecorded }: Props) {
 
         <View style={styles.timerRow}>
           <View style={[styles.dot, recording && styles.dotActive]} />
-          <Text style={styles.timerText}>{seconds}s / 30s</Text>
+          <Text style={styles.timerText}>{seconds}s / {VIDEO_MAX_SECONDS}s</Text>
         </View>
 
         <TouchableOpacity

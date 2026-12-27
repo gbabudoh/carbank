@@ -4,25 +4,48 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing } from '../../constants/theme';
 
 /**
- * The native stack hides its own back button when the history stack is
- * empty — which is the normal case on web after a page load or refresh,
- * leaving the screen with no way out. This always renders, falling back
- * to the feed when there is nothing to pop.
+ * Goes to the previous screen, or to `fallback` when there is none — the
+ * normal case on web after a refresh, or when opened from a shared link.
  */
-export default function HeaderBack({ fallback = '/(tabs)' }: { fallback?: string }) {
+export function goBack(fallback: string = '/(tabs)') {
+  if (router.canGoBack()) router.back();
+  else router.replace(fallback as never);
+}
+
+interface Props {
+  fallback?: string;
+  /** Replaces the default action, e.g. to step back within a form. */
+  onPress?: () => void;
+  color?: string;
+  label?: string;
+}
+
+/** The app's one back button. Always rendered, unlike the native one. */
+export default function HeaderBack({
+  fallback,
+  onPress,
+  color = Colors.onAccent,
+  label = 'Go back',
+}: Props) {
   return (
     <TouchableOpacity
-      onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback as never))}
-      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+      onPress={onPress ?? (() => goBack(fallback))}
+      hitSlop={8}
       style={styles.btn}
       accessibilityRole="button"
-      accessibilityLabel="Go back"
+      accessibilityLabel={label}
     >
-      <Ionicons name="chevron-back" size={26} color={Colors.accent} />
+      <Ionicons name="arrow-back" size={24} color={color} />
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  btn: { paddingRight: Spacing.sm, paddingVertical: Spacing.xs },
+  btn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.xs,
+  },
 });

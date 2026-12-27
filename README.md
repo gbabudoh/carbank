@@ -48,6 +48,8 @@ npx expo start
 
 Press `w` for web, `a` for Android, `i` for iOS.
 
+To put it online and build the app for a phone, see [DEPLOY.md](DEPLOY.md).
+
 ## Configuration
 
 Secrets live in `backend/.env` (never committed — see `.env.example` for
