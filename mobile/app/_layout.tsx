@@ -50,6 +50,10 @@ export default function RootLayout() {
           options={{ title: 'My Cars', headerLeft: () => <HeaderBack fallback="/(tabs)/profile" /> }}
         />
         <Stack.Screen
+          name="chat/[listingId]/[userId]"
+          options={{ title: 'Messages', headerLeft: () => <HeaderBack fallback="/(tabs)/inbox" /> }}
+        />
+        <Stack.Screen
           name="call/[roomId]"
           options={{ title: 'Video Call', presentation: 'fullScreenModal', headerShown: false }}
         />

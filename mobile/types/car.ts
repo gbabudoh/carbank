@@ -66,16 +66,48 @@ export type OwnListing = Omit<CarListing, 'seller'> & {
   removedReason?: string | null;
 };
 
-export interface MessageDrop {
+export interface ChatMessage {
   id: string;
-  listingId: string;
   senderId: string;
-  receiverId: string;
   content: string;
-  isRead: boolean;
   createdAt: string;
-  sender?: { id: string; fullName: string };
-  listing?: { id: string; make: string; model: string; year: number };
+}
+
+/** The car a conversation is about. */
+export interface ConversationCar {
+  id: string;
+  sellerId: string;
+  make: string;
+  model: string;
+  year: number;
+  priceNaira: string;
+  exteriorVideoUrl: string;
+  status: 'live' | 'sold' | 'unavailable';
+  /** False once staff have removed the car's page */
+  canOpen: boolean;
+}
+
+interface Person {
+  id: string;
+  fullName: string;
+  avatarUrl: string | null;
+}
+
+/** One person and one car, in the inbox. */
+export interface Conversation {
+  car: ConversationCar;
+  person: Person;
+  lastMessage: Omit<ChatMessage, 'id'>;
+  unread: number;
+}
+
+export interface ConversationDetail {
+  car: ConversationCar;
+  person: Person;
+  messages: ChatMessage[];
+  hasMore: boolean;
+  /** Why no reply is possible, if it is not */
+  cannotReply: string | null;
 }
 
 export const CONDITION_LABELS: Record<CarCondition, string> = {

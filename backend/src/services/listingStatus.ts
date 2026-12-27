@@ -11,3 +11,10 @@ export const onSale = () => ({
   removedAt: null,
   seller: { suspendedAt: null },
 });
+
+/** Where one car stands, as its seller sees it. */
+export function ownStatus(l: { isActive: boolean; expiresAt: Date; removedAt: Date | null }) {
+  if (l.removedAt) return 'removed';
+  if (!l.isActive) return l.expiresAt.getTime() === SOLD.getTime() ? 'sold' : 'unpaid';
+  return l.expiresAt > new Date() ? 'live' : 'expired';
+}

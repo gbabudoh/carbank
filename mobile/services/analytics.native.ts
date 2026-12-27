@@ -7,7 +7,7 @@ import type { AnalyticsEvent } from './analytics';
 const ON = !!CLARITY_ID && !__DEV__;
 
 /** Never recorded: these show personal details, private messages or payments. */
-const PRIVATE = new Set(['Sign in', 'Register', 'Finish sign-up', 'Inbox', 'Profile', 'Payment', 'Video call']);
+const PRIVATE = new Set(['Sign in', 'Register', 'Finish sign-up', 'Inbox', 'Conversation', 'Profile', 'Payment', 'Video call']);
 
 let started = false;
 let recording = false;

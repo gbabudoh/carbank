@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Platform,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Video, ResizeMode } from 'expo-av';
@@ -10,12 +10,14 @@ import {
   Colors, Gradients, Elevation, Spacing, FontSize, BorderRadius,
 } from '../../constants/theme';
 import ScreenBackground from '../../components/ui/ScreenBackground';
+import MessageBox from '../../components/messages/MessageBox';
 import VideoPlaceholder from '../../components/video/VideoPlaceholder';
 import { VIDEO_ASPECT } from '../../constants/video';
 import Avatar from '../../components/ui/Avatar';
 import SellerBadge from '../../components/ui/SellerBadge';
 import { formatLocation, formatPrice } from '../../constants/nigeria';
 import { getListing, sendMessage } from '../../services/api';
+import { useAuthStore } from '../../store/auth';
 import { CarListing, CONDITION_LABELS, carTitle } from '../../types/car';
 
 export default function ListingDetail() {
@@ -25,10 +27,8 @@ export default function ListingDetail() {
   const [activeVideo, setActiveVideo] = useState<'exterior' | 'interior'>('exterior');
   const [videoReady, setVideoReady] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
-  const [message, setMessage] = useState('');
-  const [sending, setSending] = useState(false);
-  const [typing, setTyping] = useState(false);
-  const [sendResult, setSendResult] = useState<'sent' | 'failed' | null>(null);
+  const [sent, setSent] = useState(false);
+  const myId = useAuthStore((st) => st.user?.id);
 
   useEffect(() => {
     getListing(id).then(setListing).finally(() => setLoading(false));
@@ -40,19 +40,10 @@ export default function ListingDetail() {
     setVideoFailed(false);
   }, [activeVideo]);
 
-  const handleSendMessage = async () => {
-    if (!message.trim() || !listing) return;
-    setSending(true);
-    setSendResult(null);
-    try {
-      await sendMessage({ listingId: listing.id, receiverId: listing.sellerId, content: message.trim() });
-      setMessage('');
-      setSendResult('sent');
-    } catch {
-      setSendResult('failed');
-    } finally {
-      setSending(false);
-    }
+  const handleSendMessage = async (content: string) => {
+    if (!listing) return;
+    await sendMessage({ listingId: listing.id, receiverId: listing.sellerId, content });
+    setSent(true);
   };
 
   if (loading) {
@@ -223,49 +214,31 @@ export default function ListingDetail() {
           </LinearGradient>
         </TouchableOpacity>
 
-        <Text style={styles.sectionHeading}>Message seller</Text>
-        <View style={[styles.messageBox, typing && styles.messageBoxActive]}>
-          <TextInput
-            style={[styles.messageInput, webInput]}
-            placeholder="Is this still available?"
-            placeholderTextColor={Colors.textDim}
-            value={message}
-            onChangeText={(text) => { setMessage(text); setSendResult(null); }}
-            onFocus={() => setTyping(true)}
-            onBlur={() => setTyping(false)}
-            accessibilityLabel="Message to the seller"
-            maxLength={500}
-            multiline
-            numberOfLines={Platform.OS === 'web' ? 1 : undefined}
-          />
-          <TouchableOpacity
-            style={[styles.sendBtn, (!message.trim() || sending) && styles.sendBtnOff]}
-            onPress={handleSendMessage}
-            disabled={sending || !message.trim()}
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-          >
-            {sending
-              ? <ActivityIndicator size="small" color={Colors.onAccent} />
-              : <Ionicons name="send" size={17} color={Colors.onAccent} />}
-          </TouchableOpacity>
-        </View>
-        {sendResult && (
-          <Text
-            style={[styles.sendNote, sendResult === 'failed' && styles.sendNoteFailed]}
-            accessibilityLiveRegion="polite"
-          >
-            {sendResult === 'sent' ? 'Message sent to the seller.' : 'Message not sent. Please try again.'}
-          </Text>
+        {listing.sellerId !== myId && (
+          <>
+            <Text style={styles.sectionHeading}>Message seller</Text>
+            <MessageBox
+              placeholder="Is this still available?"
+              label="Message to the seller"
+              onSend={handleSendMessage}
+              onEdit={() => setSent(false)}
+            />
+            {sent && (
+              <TouchableOpacity
+                onPress={() => router.push(`/chat/${listing.id}/${listing.sellerId}`)}
+                accessibilityRole="link"
+              >
+                <Text style={styles.sendNote} accessibilityLiveRegion="polite">
+                  Message sent. <Text style={styles.sendLink}>Open conversation</Text>
+                </Text>
+              </TouchableOpacity>
+            )}
+          </>
         )}
       </ScrollView>
     </ScreenBackground>
   );
 }
-
-// The border of the box shows focus instead of the browser's own outline,
-// and the field grows with the text as it already does on phones
-const webInput = Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : null;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -379,41 +352,6 @@ const styles = StyleSheet.create({
   },
   callBtnText: { color: Colors.onAccent, fontSize: FontSize.md, fontWeight: '700' },
 
-  messageBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderColor: Colors.borderStrong,
-    paddingLeft: 18,
-    paddingRight: 5,
-    paddingVertical: 5,
-    ...Elevation.sm,
-  },
-  messageBoxActive: { borderColor: Colors.accent },
-  messageInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 40,
-    maxHeight: 120,
-    color: Colors.text,
-    fontSize: FontSize.md,
-    lineHeight: 20,
-    paddingHorizontal: 0,
-    paddingVertical: 10,
-    textAlignVertical: 'center',
-  },
-  sendBtn: {
-    backgroundColor: Colors.accent,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendBtnOff: { opacity: 0.4 },
   sendNote: { color: Colors.accent, fontSize: FontSize.sm, fontWeight: '600', marginTop: Spacing.sm, marginLeft: 18 },
-  sendNoteFailed: { color: Colors.error },
+  sendLink: { fontWeight: '800', textDecorationLine: 'underline' },
 });

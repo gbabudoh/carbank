@@ -2,7 +2,7 @@ import axios from 'axios';
 import { getItem, setItem } from './storage';
 import { trackEvent } from './analytics';
 import { API_URL } from '../constants/config';
-import { CarListing, OwnListing, User } from '../types/car';
+import { CarListing, ChatMessage, Conversation, ConversationDetail, OwnListing, User } from '../types/car';
 
 const api = axios.create({ baseURL: API_URL, timeout: 15000 });
 
@@ -215,17 +215,25 @@ export async function sendMessage(data: {
 }) {
   const res = await api.post('/messages', data);
   trackEvent('send_message');
-  return res.data.message;
+  return res.data.message as ChatMessage;
 }
 
-export async function getInbox() {
-  const res = await api.get('/messages/inbox');
-  return res.data.messages;
+export async function getConversations(): Promise<Conversation[]> {
+  const res = await api.get('/messages/conversations');
+  return res.data.conversations;
 }
 
-export async function markMessageRead(id: string) {
-  const res = await api.patch(`/messages/${id}/read`);
+/** The latest messages, or the ones before `before`. Marks them read. */
+export async function getConversation(
+  listingId: string, userId: string, before?: string,
+): Promise<ConversationDetail> {
+  const res = await api.get(`/messages/conversations/${listingId}/${userId}`, { params: { before } });
   return res.data;
+}
+
+export async function getUnread(): Promise<number> {
+  const res = await api.get('/messages/unread');
+  return res.data.conversations;
 }
 
 // ============== BILLING ==============

@@ -1,47 +1,50 @@
-import { useEffect, useState, useCallback } from 'react';
-import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator,
-} from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Elevation, Spacing, FontSize, BorderRadius } from '../../constants/theme';
+import { Colors, FontSize, Spacing } from '../../constants/theme';
+import ConversationRow from '../../components/messages/ConversationRow';
 import ScreenBackground from '../../components/ui/ScreenBackground';
-import { getInbox, markMessageRead } from '../../services/api';
-import { MessageDrop, carTitle } from '../../types/car';
+import { getConversations } from '../../services/api';
+import { useRefresh } from '../../services/useRefresh';
+import { useAuthStore } from '../../store/auth';
+import { useInboxStore } from '../../store/inbox';
+import { Conversation } from '../../types/car';
+
+const REFRESH_MS = 15000;
 
 export default function InboxScreen() {
-  const [messages, setMessages] = useState<MessageDrop[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [conversations, setConversations] = useState<Conversation[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const myId = useAuthStore((s) => s.user?.id);
+  const setUnread = useInboxStore((s) => s.setUnread);
 
   const load = useCallback(async () => {
     try {
-      const data = await getInbox();
-      setMessages(data);
+      const data = await getConversations();
+      setConversations(data);
+      setUnread(data.filter((c) => c.unread > 0).length);
+      setFailed(false);
     } catch {
-      // silent
-    } finally {
-      setLoading(false);
+      setFailed(true);
     }
-  }, []);
+  }, [setUnread]);
 
-  useEffect(() => { load(); }, [load]);
+  useRefresh(load, REFRESH_MS);
 
-  if (loading) {
-    return (
-      <ScreenBackground>
-        <View style={styles.center}><ActivityIndicator size="large" color={Colors.accent} /></View>
-      </ScreenBackground>
-    );
-  }
-
-  if (messages.length === 0) {
+  if (!conversations) {
     return (
       <ScreenBackground>
         <View style={styles.center}>
-          <View style={styles.emptyIcon}>
-            <Ionicons name="chatbubbles-outline" size={44} color={Colors.accent} />
-          </View>
-          <Text style={styles.emptyText}>No messages yet</Text>
+          {failed ? (
+            <>
+              <Text style={styles.hint}>Could not load your messages. Check your connection.</Text>
+              <TouchableOpacity onPress={load} accessibilityRole="button" hitSlop={8}>
+                <Text style={styles.retry}>Try again</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <ActivityIndicator size="large" color={Colors.accent} />
+          )}
         </View>
       </ScreenBackground>
     );
@@ -50,41 +53,28 @@ export default function InboxScreen() {
   return (
     <ScreenBackground>
       <FlatList
-        data={messages}
-        keyExtractor={(m) => m.id}
-        style={styles.list}
+        data={conversations}
+        keyExtractor={(c) => `${c.car.id}:${c.person.id}`}
+        contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={[styles.card, !item.isRead && styles.unread]}
-            activeOpacity={0.85}
-            onPress={() => {
-              if (!item.isRead) markMessageRead(item.id).catch(() => {});
-              router.push(`/listing/${item.listingId}`);
-            }}
-          >
-            <View style={styles.cardHeader}>
-              <View style={styles.senderRow}>
-                {!item.isRead && <View style={styles.unreadDot} />}
-                <Text style={styles.senderName}>{item.sender?.fullName}</Text>
-              </View>
-              {item.listing && (
-                <Text style={styles.carInfo}>
-                  {carTitle(item.listing)}
-                </Text>
-              )}
+        renderItem={({ item }) => <ConversationRow item={item} myId={myId} />}
+        ListEmptyComponent={
+          <View style={styles.center}>
+            <View style={styles.emptyIcon}>
+              <Ionicons name="chatbubbles-outline" size={44} color={Colors.accent} />
             </View>
-            <Text style={styles.content} numberOfLines={2}>{item.content}</Text>
-            <Text style={styles.time}>{new Date(item.createdAt).toLocaleDateString()}</Text>
-          </TouchableOpacity>
-        )}
+            <Text style={styles.emptyText}>No messages yet</Text>
+            <Text style={styles.hint}>When you message a seller, or a buyer asks about your car, it shows here.</Text>
+          </View>
+        }
       />
     </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: Spacing.sm, padding: Spacing.lg },
+  list: { flexGrow: 1, padding: Spacing.md },
   emptyIcon: {
     width: 92,
     height: 92,
@@ -92,25 +82,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accentTint,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  emptyText: { color: Colors.text, fontSize: FontSize.lg, fontWeight: '700', marginTop: Spacing.xs },
-  list: { flex: 1, paddingHorizontal: Spacing.md, paddingTop: Spacing.md },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    padding: Spacing.md,
     marginBottom: Spacing.sm,
-    ...Elevation.sm,
   },
-  unread: { borderLeftWidth: 3, borderLeftColor: Colors.accent },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xs },
-  senderRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  unreadDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.accent },
-  senderName: { color: Colors.text, fontWeight: '700', fontSize: FontSize.md },
-  carInfo: { color: Colors.textMuted, fontSize: FontSize.sm },
-  content: { color: Colors.textMuted, fontSize: FontSize.sm, lineHeight: 20 },
-  time: { color: Colors.textDim, fontSize: FontSize.xs, marginTop: Spacing.xs },
+  emptyText: { color: Colors.text, fontSize: FontSize.lg, fontWeight: '700' },
+  hint: { color: Colors.textMuted, fontSize: FontSize.sm, textAlign: 'center', maxWidth: 280, lineHeight: 19 },
+  retry: { color: Colors.accent, fontSize: FontSize.md, fontWeight: '700' },
 });

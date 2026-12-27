@@ -1,10 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, FontSize, Gradients, Spacing } from '../../constants/theme';
 import HeaderBack from '../../components/ui/HeaderBack';
 import { useAuthStore } from '../../store/auth';
+import { useInboxStore } from '../../store/inbox';
 
 function FeedTitle() {
   const user = useAuthStore((s) => s.user);
@@ -23,7 +25,23 @@ function FeedTitle() {
   );
 }
 
+const UNREAD_MS = 30000;
+
 export default function TabsLayout() {
+  const { unread, setUnread, refreshUnread } = useInboxStore();
+
+  useEffect(() => {
+    refreshUnread();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') refreshUnread();
+    }, UNREAD_MS);
+    return () => {
+      clearInterval(timer);
+      // Signed out: the next person has their own messages
+      setUnread(0);
+    };
+  }, [refreshUnread, setUnread]);
+
   return (
     <Tabs
       // Back returns to the tab you came from, not always the feed
@@ -84,6 +102,8 @@ export default function TabsLayout() {
         name="inbox"
         options={{
           title: 'Inbox',
+          tabBarBadge: unread ? (unread > 99 ? '99+' : unread) : undefined,
+          tabBarBadgeStyle: { backgroundColor: Colors.error, color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
           tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles" size={size} color={color} />,
         }}
       />

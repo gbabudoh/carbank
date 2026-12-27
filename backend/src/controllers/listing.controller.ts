@@ -7,7 +7,7 @@ import { validateVin, hashVin, decodeVin } from '../services/vinDecoder';
 import { calculateListingScore, CarListingMetrics } from '../services/rankingAlgorithm';
 import { generateUploadKey, getPublicUrl, getPresignedUploadUrl, uploadedVideoProblem } from '../services/mediaProcessor';
 import { effectiveTier, limitsFor, atListingLimit } from '../config/tiers';
-import { SOLD, onSale } from '../services/listingStatus';
+import { SOLD, onSale, ownStatus } from '../services/listingStatus';
 
 const router = Router();
 
@@ -213,12 +213,6 @@ router.get('/upload-url/:type', authenticate, async (req: AuthRequest, res: Resp
 });
 
 // --- A seller's own cars, and dealer catalogues ---
-
-function ownStatus(l: { isActive: boolean; expiresAt: Date; removedAt: Date | null }) {
-  if (l.removedAt) return 'removed';
-  if (!l.isActive) return l.expiresAt.getTime() === SOLD.getTime() ? 'sold' : 'unpaid';
-  return l.expiresAt > new Date() ? 'live' : 'expired';
-}
 
 const pageOf = (req: AuthRequest) => Math.max(1, parseInt(req.query.page as string) || 1);
 
